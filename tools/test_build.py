@@ -4642,14 +4642,31 @@ class TestCopyBudget(BuildCase):
                line, so these words are not new, they just stopped
                being a third of the largest type on the site.
 
+        345 is the capabilities arc, and it is the biggest step yet --
+        136 words, two thirds as much again as the page held before it:
+
+          +9    the claim, whose last line carries the accent
+          +16   ten capability names. The page could show what the work
+                WAS and what engaging looks like, and said nothing about
+                what the man can actually do. A recruiter screening for
+                "design systems" or "RAG" had no words to match on.
+          +104  a line under each name. THIS IS THE EXPENSIVE PART and
+                the version without it was on the table: ten bare nouns
+                read as a tag cloud, and "MCP" or "RAG" on its own is a
+                keyword rather than a claim. The line is what turns each
+                into something a reader can disagree with.
+          +7    the section heading and the two column labels.
+
         The bar is unchanged and so is the shape of the rule: prose
-        creeping back onto this page still fails here. 215 leaves room
-        for one more project row and nothing else.
+        creeping back onto this page still fails here. What this cap
+        will not buy is a paragraph -- 345 leaves about eight words of
+        slack, which is one more capability name and its line, or
+        nothing.
         """
         sys.path.insert(0, str(ROOT))
         from build import HOME_NOT_COPY
         n = self.words("index.html", HOME_NOT_COPY)
-        self.assertLess(n, 215, "the homepage body copy is %d words" % n)
+        self.assertLess(n, 345, "the homepage body copy is %d words" % n)
 
 
     def test_the_about_page_stays_lean(self):
@@ -5799,23 +5816,34 @@ class TestTheHookAndTheSignal(BuildCase):
     def test_the_counts_on_the_bars_are_counted(self):
         """A typed count starts lying the first time the list changes."""
         home = self.html("index.html")
-        counts = re.findall(r'<p class="band__count">([^<]*)</p>', home)
-        self.assertEqual(len(counts), 2,
-                         "the homepage does not have exactly two bars")
-        rows = home.count('<li class="index__row">')
-        ways = home.count('<li class="way">')
-        self.assertTrue(counts[0].startswith("%02d" % rows),
-                        "the work bar says %r for %d rows" % (counts[0], rows))
-        self.assertEqual(counts[1], "%02d" % ways,
-                         "the ways bar says %r for %d cards" % (counts[1], ways))
-        # ...and the span is derived, not typed.
+        # Keyed to the section, not to its position in the page. The
+        # first version indexed into the list of counts and broke the
+        # moment a third bar was added between the other two.
+        bars = dict(re.findall(
+            r'<section class="band[^"]*band--(\w+)".*?'
+            r'<p class="band__count">([^<]*)</p>', home, re.S))
+        self.assertIn("work", bars)
+        self.assertIn("ways", bars)
+        self.assertIn("cap", bars)
+        counted = {
+            "work": home.count('<li class="index__row">'),
+            "ways": home.count('<li class="way">'),
+            "cap": home.count('<li class="cap__item"'),
+        }
+        for band, n in counted.items():
+            with self.subTest(band=band):
+                self.assertTrue(
+                    bars[band].startswith("%02d" % n),
+                    "the %s bar says %r for %d items"
+                    % (band, bars[band], n))
+        # ...and the work bar's span is derived, not typed.
         sys.path.insert(0, str(ROOT))
         import build
         self.assertIn(build.work_span(
             [p for p in build.load_projects()
              if p["slug"] in [i["slug"] for i
                               in build.SITE["sections"]["selected"]["items"]]]),
-            counts[0])
+            bars["work"])
 
 
 class TestTheOutlinedHeadline(BuildCase):
@@ -6413,6 +6441,146 @@ class TestTheNavMarker(BuildCase):
                 for h in hrefs:
                     self.assertTrue(
                         h.strip(), "%s has a nav link with no href" % page)
+
+
+class TestTheCapabilitiesArc(BuildCase):
+    """Ten capabilities with an ellipse drawn through them.
+
+    The section is two labelled lists; signal.js fits an arc to where
+    the CSS put their pins. Everything below protects that split --
+    the text has to stand on its own, and the line has to be derived
+    from the text rather than from a second set of numbers that can
+    drift away from it.
+    """
+
+    def css(self):
+        return (ROOT / "assets" / "styles.css").read_text(encoding="utf-8")
+
+    def js(self):
+        return (ROOT / "assets" / "signal.js").read_text(encoding="utf-8")
+
+    def section(self):
+        m = re.search(r'<section class="band[^"]*band--cap".*?</section>',
+                      self.html("index.html"), re.S)
+        self.assertIsNotNone(m, "the homepage has no capabilities section")
+        return m.group(0)
+
+    def test_it_reads_as_two_lists_with_no_script_at_all(self):
+        """The arc is enhancement. The words are the section.
+
+        With JavaScript off there is no ellipse and no SVG, so what has
+        to survive is two labelled columns where every capability still
+        has its name and its line. If that is not true in the markup,
+        the section is a picture of a list rather than a list.
+        """
+        sec = self.section()
+        sys.path.insert(0, str(ROOT))
+        from build import SITE
+        cols = SITE["capabilities"]["columns"]
+        # 'class="cap__col' alone also matches the .cap__cols wrapper.
+        self.assertEqual(sec.count('class="cap__col cap__col--'), len(cols))
+        for col in cols:
+            with self.subTest(col=col["label"]):
+                self.assertIn(col["label"], sec, "a column lost its label")
+                for item in col["items"]:
+                    self.assertIn(item["title"], sec)
+                    self.assertIn(item["line"], sec,
+                                  "%s has a name and no line" % item["title"])
+        self.assertNotIn("<svg", sec,
+                         "the arc is in the markup; it is measured from the "
+                         "rendered pins and cannot be written by the build")
+
+    def test_the_curve_is_in_the_markup_not_in_a_css_function(self):
+        """Every row carries its own distance from the centre line.
+
+        CSS `cos()` would have been neater and is recent enough that a
+        browser without it collapses every row onto one straight edge
+        -- while the drawn arc, which is fitted to those same pins,
+        would still be an ellipse. The result is a line cutting through
+        the labels. A number in a style attribute cannot be unsupported.
+        """
+        sec = self.section()
+        bulges = [float(b) for b in re.findall(r"--bulge: ([0-9.]+)", sec)]
+        self.assertTrue(bulges, "no row carries a bulge")
+        self.assertEqual(len(bulges), sec.count('class="cap__item"'),
+                         "some rows have no bulge and will sit on the "
+                         "centre line while the rest curve")
+        half = len(bulges) // 2
+        for col in (bulges[:half], bulges[half:]):
+            with self.subTest(col=col):
+                self.assertEqual(
+                    max(col), col[len(col) // 2],
+                    "the widest row is not the middle one, so the shape "
+                    "is not an arc: %s" % col)
+                self.assertLess(col[0], max(col),
+                                "the first row is as far out as the "
+                                "equator; the ends are meant to tuck in")
+                self.assertAlmostEqual(
+                    col[0], col[-1], places=3,
+                    msg="the arc is lopsided: %s" % col)
+        # Declarations only. The stylesheet has a comment elsewhere
+        # that works out a rotation with cos(3.5) in prose, and the
+        # first version of this test failed on that sentence.
+        css = re.sub(r"/\*.*?\*/", "", self.css(), flags=re.S)
+        self.assertNotIn("cos(", css,
+                         "the curve moved into CSS cos(), which a browser "
+                         "can decline to support -- and when it does, the "
+                         "rows go straight while the fitted arc does not")
+
+    def test_the_arc_is_only_drawn_when_there_is_one_to_draw(self):
+        """Stacked columns put every pin on one straight edge.
+
+        Fitting an ellipse to a line gives a flat sliver lying across
+        the text. The guard is on the measured spread rather than on a
+        media query, because what matters is where the pins actually
+        ended up, not what width the browser reports.
+        """
+        src = self.js()
+        self.assertIn("rx > 60 && ry > 60", src,
+                      "nothing stops an ellipse being fitted to a column "
+                      "of pins that are all at the same x")
+        i = src.index("rx > 60 && ry > 60")
+        tail = src[i:i + 2600]
+        self.assertIn("else {", tail,
+                      "a stacked layout gets no arc and no fallback, so "
+                      "the capabilities drop out of the circuit entirely")
+        self.assertIn("stub:", tail,
+                      "the stacked fallback does not give each capability "
+                      "a stub like a project row")
+
+    def test_the_fallback_pin_is_hidden_without_being_unmeasurable(self):
+        """signal.js reads the arc off these pins.
+
+        Once the SVG draws its own, the CSS one underneath is a second
+        marker -- visibly so on a phone, where the drawn pins sit on
+        the rail and the CSS ones sit by the text. It has to go, but
+        display:none measures zero, which would collapse the ellipse to
+        a point on the next resize.
+        """
+        css = self.css()
+        m = re.search(r"\.signal-on \.cap__pin \{([^}]*)\}", css)
+        self.assertIsNotNone(m, "the fallback pin shows through the drawn one")
+        rule = m.group(1)
+        self.assertIn("opacity: 0", rule)
+        self.assertNotIn("display: none", rule,
+                         "hiding the pin this way makes it unmeasurable and "
+                         "the arc collapses on the next re-measure")
+        self.assertIn(".cap__item .cap__pin", self.js(),
+                      "signal.js no longer measures the pins, so this "
+                      "guard is protecting nothing")
+
+    def test_the_claim_turns_on_its_last_line(self):
+        """The one thing taken wholesale from the reference."""
+        sec = self.section()
+        lines = re.findall(r'class="cap__claim-line([^"]*)">([^<]*)<', sec)
+        self.assertGreaterEqual(len(lines), 2,
+                                "the claim is one line, so it has no turn")
+        self.assertEqual(
+            [i for i, (cls, _) in enumerate(lines) if "--last" in cls],
+            [len(lines) - 1],
+            "the accent is on something other than the final line")
+        self.assertIn(".cap__claim-line--last { color: var(--color-accent); }",
+                      self.css())
 
 
 if __name__ == "__main__":

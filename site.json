@@ -105,6 +105,32 @@
   ],
   "replyTime": "Usually a reply the same day.",
   "buildProof": "This site is the proof: my Figma, my code, and a test suite that checks its own claims.",
+  "capabilities": {
+    "heading": "What I do",
+    "claim": "I design the experience.\nAnd the intelligence\nbehind it.",
+    "columns": [
+      {
+        "label": "Product design",
+        "items": [
+          { "title": "Product strategy", "line": "Decide what to build before deciding how it looks." },
+          { "title": "UX research", "line": "Interviews, journey maps and usability tests, turned into roadmap order." },
+          { "title": "Interaction design", "line": "What a product does while it waits, and how it recovers." },
+          { "title": "Design systems", "line": "Components, tokens and states a team can use without me in the room." },
+          { "title": "Prototyping", "line": "Build the interaction and find out how it feels before anyone commits." }
+        ]
+      },
+      {
+        "label": "AI systems",
+        "items": [
+          { "title": "AI products", "line": "Model output turned into a next step someone can act on." },
+          { "title": "Agentic systems", "line": "Several agents, with the roles and the handoffs written down." },
+          { "title": "MCP", "line": "Give a model the tools it needs, and only those." },
+          { "title": "RAG", "line": "Answers grounded in a source you can go and check." },
+          { "title": "Automation", "line": "Work that repeats, turned into something that runs." }
+        ]
+      }
+    ]
+  },
   "ways": {
     "heading": "Ways to work together",
     "items": [

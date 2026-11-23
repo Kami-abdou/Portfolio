@@ -45,6 +45,7 @@
   var INTRO_DELAY = 900;  // ms: let the claim frame show before the trace
                           // (repeat visits; a first visit waits for hook:built)
   var BUS_MS      = 900;  // the ways bus, start to last tap
+  var ARC_MS      = 1400; // the capabilities ring, one full turn
 
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   var fine = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -171,6 +172,68 @@
       g.nodes.push({ y: y, el: row, stub: [[R, y], [L - 6, y]] });
     });
 
+    /* Capabilities: an ellipse drawn through the pins the CSS already
+       positioned, plus a stub from the rail into it.
+
+       MEASURED, NOT CONSTRUCTED. The columns curve on their own --
+       every item carries a --bulge and CSS pushes it out from the
+       centre line -- so the pins are already sitting where the arc has
+       to pass. Reading them back and fitting the ellipse to them is the
+       only way the line and the labels cannot drift apart; deriving the
+       curve twice, once in CSS and once here, is how they would.
+
+       Below the breakpoint the columns stack and the pins land on one
+       straight edge. Fitting an ellipse to a straight line gives a
+       flat sliver across the text, so the arc is simply not drawn and
+       each capability gets a stub like a project row. */
+    var caps = [].slice.call(scope.querySelectorAll('.cap__item .cap__pin'));
+    if (caps.length >= 6) {
+      var pins = caps.map(box).filter(Boolean);
+      var xs = pins.map(function (b) { return b.left + b.width / 2; });
+      var ys = pins.map(function (b) { return b.top + b.height / 2; });
+      var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+      var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+      var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      var rx = (maxX - minX) / 2, ry = (maxY - minY) / 2;
+      /* Two columns on a curve put the extremes a long way apart. One
+         column stacked puts them within a few pixels, and that is the
+         test for whether there is an arc to draw at all. */
+      if (rx > 60 && ry > 60) {
+        /* The ellipse as four cubics, which is the standard circle
+           approximation scaled per axis -- 0.5523 of the radius for
+           each control arm. Cheaper and smoother than sampling it,
+           and it gives the trunk a path with a real length. */
+        var k = 0.5523;
+        var ring = 'M' + (cx - rx).toFixed(1) + ' ' + cy.toFixed(1) +
+          'C' + (cx - rx).toFixed(1) + ' ' + (cy - ry * k).toFixed(1) +
+          ' ' + (cx - rx * k).toFixed(1) + ' ' + (cy - ry).toFixed(1) +
+          ' ' + cx.toFixed(1) + ' ' + (cy - ry).toFixed(1) +
+          'C' + (cx + rx * k).toFixed(1) + ' ' + (cy - ry).toFixed(1) +
+          ' ' + (cx + rx).toFixed(1) + ' ' + (cy - ry * k).toFixed(1) +
+          ' ' + (cx + rx).toFixed(1) + ' ' + cy.toFixed(1) +
+          'C' + (cx + rx).toFixed(1) + ' ' + (cy + ry * k).toFixed(1) +
+          ' ' + (cx + rx * k).toFixed(1) + ' ' + (cy + ry).toFixed(1) +
+          ' ' + cx.toFixed(1) + ' ' + (cy + ry).toFixed(1) +
+          'C' + (cx - rx * k).toFixed(1) + ' ' + (cy + ry).toFixed(1) +
+          ' ' + (cx - rx).toFixed(1) + ' ' + (cy + ry * k).toFixed(1) +
+          ' ' + (cx - rx).toFixed(1) + ' ' + cy.toFixed(1) + 'Z';
+        g.nodes.push({
+          y: cy, arc: ring, cx: cx, cy: cy, rx: rx, ry: ry,
+          stub: [[R, cy], [cx - rx, cy]],
+          el: scope.querySelector('.band--cap'),
+          taps: null,
+          pinsAt: pins.map(function (b, i) { return { x: xs[i], y: ys[i] }; })
+        });
+      } else {
+        caps.forEach(function (pin) {
+          var b = box(pin);
+          if (!b) return;
+          var y = b.top + b.height / 2;
+          g.nodes.push({ y: y, stub: [[R, y], [b.left, y]] });
+        });
+      }
+    }
+
     /* Ways: three cards in a row get a bus with a tap into each, drawn
        left to right so the signal visits them in reading order. Stacked
        cards (narrow screens) get stubs like the rows instead. */
@@ -242,7 +305,32 @@
     var pins = make('g', { class: 'signal__pins' }, svg);
 
     g.nodes.forEach(function (n) {
-      if (n.stub) {
+      if (n.arc) {
+        /* The ring is its own branch so it draws in one sweep when the
+           trunk reaches it, rather than being scrubbed back and forth
+           with the scroll wheel -- the same reason the ways bus is a
+           branch. The stub into it draws first; the ring follows. */
+        n.branch = make('g', { class: 'signal__branch signal__branch--arc' }, branches);
+        var stubLen = wire(n.branch, n.stub, { '--dur': '260ms' });
+        ghosts.push(d(n.stub));
+        var ringEl = make('path', { class: 'signal__wire signal__ring', d: n.arc }, n.branch);
+        var ringLen = ringEl.getTotalLength ? ringEl.getTotalLength()
+                                            : 2 * Math.PI * (n.rx + n.ry) / 2;
+        ringEl.style.setProperty('--len', ringLen.toFixed(1) + 'px');
+        ringEl.style.setProperty('--delay', '220ms');
+        ringEl.style.setProperty('--dur', ARC_MS + 'ms');
+        ringEl.style.setProperty('--ease', 'var(--ease-out)');
+        make('path', { class: 'signal__ghost-arc', d: n.arc }, svg);
+        n.pin = pin(pins, g.R, n.y);
+        /* One pin per capability, each lit as the ring passes it. The
+           ring starts at the left of the ellipse and goes clockwise, so
+           a pin's share of the sweep is its angle from that point. */
+        n.taps = n.pinsAt.map(function (q) {
+          var a = Math.atan2((q.y - n.cy) / (n.ry || 1), (q.x - n.cx) / (n.rx || 1));
+          var turn = (a + Math.PI) / (2 * Math.PI);          // 0 at the left, clockwise
+          return { el: null, pin: pin(pins, q.x, q.y, Math.round(220 + turn * ARC_MS)) };
+        });
+      } else if (n.stub) {
         n.branch = make('g', { class: 'signal__branch' }, branches);
         if (n.stub[1][0] - n.stub[0][0] > 2) {
           wire(n.branch, n.stub);

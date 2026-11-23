@@ -1618,6 +1618,93 @@ def ways_block(depth=0):
                 "%02d" % len(items), heading_id="ways"), cards)
 
 
+#: How far each row sits from the centre line, as a fraction of the
+#: arc's half-width. The rows are points on an ellipse, so the middle
+#: one is the widest and the ends tuck back in -- that curve is what
+#: makes a column of text read as an arc rather than as a list with a
+#: line drawn near it.
+#:
+#: Computed here and written into the markup rather than left to CSS
+#: `cos()`, which is recent enough that a browser without it would
+#: collapse every row onto one straight edge and leave the drawn arc
+#: cutting across the labels. A number in a style attribute cannot be
+#: unsupported.
+#:
+#: 140 degrees, not 180: a full half-ellipse puts the end rows almost
+#: on the centre line, where their labels collide with the other
+#: column. The arc continues past the first and last row on its own.
+CAP_ARC_SPAN = 140.0
+
+
+def _bulge(row, rows):
+    if rows < 2:
+        return 1.0
+    import math
+    t = (row / (rows - 1.0)) - 0.5
+    return math.cos(math.radians(t * CAP_ARC_SPAN))
+
+
+def capabilities_block():
+    """What I do, as two lists the arc is drawn through.
+
+    The arc is the point of this section and it is NOT in here. What
+    ships is two labelled lists and a claim; signal.js measures where
+    the items landed and draws an ellipse through them. That split is
+    deliberate and it is the bargain the rest of this site makes: with
+    no JavaScript, or at a width where an ellipse would be nonsense,
+    the section is two columns of plain text saying the same thing.
+
+    Each item carries its row index. The arc has to pull the items
+    sideways to sit against it -- the rows nearest the middle of the
+    curve sit furthest out -- and `--row` is what lets the script
+    address them without re-deriving the order from the DOM.
+
+    The claim's line breaks are authored, like the hero's: the break
+    before the last line is what sets it apart, and letting the measure
+    decide it moves the break at every width.
+    """
+    block = SITE.get("capabilities") or {}
+    cols = [c for c in block.get("columns", []) if c.get("items")]
+    if len(cols) < 2:
+        return ""
+    claim = block.get("claim", "")
+    lines = claim.split("\n") if usable(claim) else []
+    claim_html = "".join(
+        '<span class="cap__claim-line%s">%s</span>'
+        % (" cap__claim-line--last" if i == len(lines) - 1 else "", e(line))
+        for i, line in enumerate(lines))
+
+    def column(col, side):
+        n_rows = len(col["items"])
+        items = "\n".join(
+            '            <li class="cap__item" style="--row: %d; --bulge: %.4f">'
+            '<span class="cap__pin" aria-hidden="true"></span>'
+            '<span class="cap__name">%s</span>'
+            '<span class="cap__line">%s</span></li>'
+            % (n, _bulge(n, n_rows), e(i["title"]), e(i.get("line", "")))
+            for n, i in enumerate(col["items"]))
+        return ('        <div class="cap__col cap__col--%s">\n'
+                '          <p class="cap__label">%s</p>\n'
+                '          <ul class="cap__list">\n%s\n          </ul>\n'
+                '        </div>' % (side, e(col["label"]), items))
+
+    return """
+    <section class="band shell band--cap" aria-labelledby="capabilities">
+%s
+      <div class="cap">
+        <h3 class="cap__claim">%s</h3>
+        <div class="cap__cols">
+%s
+%s
+        </div>
+      </div>
+    </section>
+""" % (band_bar(block.get("heading", "What I do"),
+                "%02d" % sum(len(c["items"]) for c in cols),
+                heading_id="capabilities"),
+       claim_html, column(cols[0], "a"), column(cols[1], "b"))
+
+
 def build_index(projects):
     """The homepage: a hero, the work, and one way to get in touch.
 
@@ -1755,6 +1842,11 @@ def build_index(projects):
       </ol>
     </section>
 """)
+
+    # ── What I do ── the capabilities arc ───────────────────
+    # After the work and before the offer: what was done, then what
+    # can be done, then how to start. The order is the argument.
+    out.append(capabilities_block())
 
     # ── Ways to work together ────────────────────────────────────────
     out.append(ways_block())

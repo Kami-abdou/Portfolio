@@ -4782,3 +4782,167 @@ html { scroll-snap-type: y proximity; }
   .hook-on .claim__line { color: inherit; -webkit-text-stroke: 0; background: none; animation: none; }
   .hook-on .opening__foot { opacity: 1; transform: none; }
 }
+
+/* ══════════════════════════════════════════════════════════
+   WHAT I DO — ten capabilities on an arc
+   ══════════════════════════════════════════════════════════
+   Two columns of labels with an ellipse drawn through them, after a
+   reference the owner asked for. What makes it this site's rather
+   than a copy: the stroke, the pins and the accent are the signal's,
+   so the arc reads as the same thread that runs down the homepage
+   rather than as a second, unrelated red line system.
+
+   THE CURVE IS CSS, THE LINE IS SVG. Every item carries a `--bulge`
+   from build.py -- its distance from the centre line as a fraction of
+   the arc's half-width -- so the columns curve on their own, with no
+   script and nothing to wait for. signal.js reads the pins back and
+   draws the ellipse through them, which means the line can only ever
+   agree with the text: both are derived from the same numbers.
+
+   Sentence case, not the reference's all caps. The same argument as
+   the hero: these are sentences with a voice, and caps flatten them.
+   What IS taken is the last line in the accent, which is the device
+   that gives the statement its turn. */
+.band--cap { padding-block: var(--space-16) var(--space-12); }
+
+/* The statement. One step under the hero's claim, because it answers
+   the h1 rather than competing with it. */
+.cap__claim {
+  margin: 0 0 var(--space-16);
+  max-width: 18ch;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5.4vw, 4.25rem);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.0;
+  letter-spacing: -0.04em;
+}
+.cap__claim-line { display: block; }
+.cap__claim-line--last { color: var(--color-accent); }
+
+/* ── the two columns ──────────────────────────────────────
+   One grid, a centre line down the middle, and each item pushed away
+   from it by its own bulge. The column boxes meet AT the centre, so
+   the push is the only thing deciding where a row sits. */
+.cap__cols {
+  display: grid;
+  gap: var(--space-12) 0;
+  /* The arc's half-width. Everything below is a fraction of it, so the
+     whole shape scales from this one number. */
+  --cap-rx: 0px;
+}
+.cap__label {
+  margin: 0 0 var(--space-8);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+.cap__list { list-style: none; margin: 0; padding: 0; }
+.cap__item {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-4);
+  /* Set per row in the markup; this is the floor. Without it every
+     var(--bulge) below is an undefined reference, which voids the whole
+     declaration it sits in and collapses the curve onto one edge --
+     silently, because an unresolved custom property is not an error. */
+  --bulge: 1;
+}
+.cap__name {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-base);
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+.cap__line {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-muted);
+  /* Narrow on purpose: this column has an ellipse pushing into it from
+     one side and a page margin on the other, and the measure is what
+     gives way. Two short lines beat one long one here, and the extra
+     line height is what keeps the ellipse from flattening. */
+  max-width: 26ch;
+}
+/* The pin. Same ring-and-dot as the signal's nodes, drawn in CSS here
+   because these exist before the SVG does and must survive without it. */
+/* OPACITY, NEVER display: none. signal.js finds the arc by measuring
+   these pins -- offsetLeft and offsetWidth on each one -- and a
+   display:none element measures zero, so hiding them that way would
+   collapse the ellipse to a point on the next re-measure after a
+   resize or a font landing. Transparent keeps the box. */
+.signal-on .cap__pin { opacity: 0; }
+.cap__pin {
+  position: absolute;
+  top: calc(var(--space-4) + 0.62em);
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--color-accent);
+  background: var(--color-bg);
+  transform: translateY(-50%);
+}
+
+/* ── the arc, from 900px up ───────────────────────────────
+   Below this the columns stack and the pins line up on one straight
+   edge: an ellipse 300px wide is not an arc, it is a wobble, and the
+   labels have nowhere to go. */
+@media (min-width: 900px) {
+  .cap__cols {
+    grid-template-columns: 1fr 1fr;
+    /* The arc's half-width, and the only number the shape scales
+       from, and it is set against the height rather than against
+       taste. Five rows make the ellipse about 450px tall whatever
+       happens; an rx much under half that gives a tall lens rather
+       than an arc -- measured at 13.5vw, 353 wide against 579 tall,
+       which reads as a slot. 15.5vw puts it near 446, so the shape is
+       roughly circular, which is the reference's proportion too.
+
+       The ceiling is the prose, not the viewport: at 16vw the left
+       column's right-aligned text came within 6px of the shell's own
+       gutter. This keeps about 110px of air there. */
+    --cap-rx: clamp(100px, 15.5vw, 230px);
+  }
+  .cap__col--a { text-align: right; }
+  .cap__col--a .cap__label { margin-right: var(--cap-rx); }
+  .cap__col--b .cap__label { margin-left: var(--cap-rx); }
+  /* The push. A row at the equator (bulge 1) sits a full --cap-rx out
+     from the centre line; the end rows tuck most of the way back. */
+  .cap__col--a .cap__item { margin-right: calc(var(--cap-rx) * var(--bulge)); }
+  .cap__col--b .cap__item { margin-left: calc(var(--cap-rx) * var(--bulge)); }
+  .cap__col--a .cap__line { margin-left: auto; }
+  .cap__col--a .cap__pin { right: -22px; }
+  .cap__col--b .cap__pin { left: -22px; }
+  /* The ellipse is exactly as tall as the rows make it, so this is
+     the height control and it is tuned against --cap-rx above rather
+     than for its own sake. */
+  .cap__item { padding-block: var(--space-6); }
+}
+@media (max-width: 899px) {
+  .cap__item { padding-left: var(--space-6); }
+  .cap__pin { left: 0; }
+  .cap__col + .cap__col { margin-top: var(--space-8); }
+}
+
+/* ── the capabilities ring ────────────────────────────────
+   The arc signal.js fits to the pins. Same stroke and same accent as
+   the trunk, because it IS the trunk's branch -- the thread that runs
+   down the page swings out into a circle here and carries on. */
+.signal__ring {
+  stroke-linecap: round;
+}
+/* The route before the sweep reaches it, like .signal__ghost for the
+   trunk. Drawn as its own element because the ghost path is one long
+   `d` of subpaths and a closed ellipse inside it would pick up the
+   linejoin of whatever came before. */
+.signal__ghost-arc {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+  opacity: .55;
+}
+@media print { .signal__ghost-arc { display: none; } }
+@media (forced-colors: active) { .signal__ghost-arc { display: none; } }
