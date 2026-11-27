@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Vellum ships no icon: the site's mark is the word "vellum" set in
+     Inter Tight 800 at -.075em, followed by a 10px square in its blue
+     and a "MCP" badge in Boldonse. A wordmark is unreadable at 44px, so
+     the tile is the first letter of that same lockup, in the same type,
+     on the site's own ink, with the same square. Nothing here is
+     invented: the face, the tracking, the ink and the blue are read off
+     VellumLanding.tsx (.vx and .vx-logo).
+     Rebuild: python3 tools/app-capture/icon.py vellum tools/app-capture/icons/vellum.html -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@800&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; }
+  body { display: grid; place-items: center; }
+  #art {
+    width: 256px; height: 256px; border-radius: 68px;
+    background: #0A0A0A;                 /* --ink */
+    display: flex; align-items: baseline; justify-content: center;
+    gap: 7px;
+  }
+  #art b {
+    font: 800 190px/1 "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    letter-spacing: -.075em;             /* .vx-logo */
+    color: #FFFFFF;
+    position: relative; top: 62px;       /* sit the baseline optically */
+  }
+  #art i {                               /* .vx-logo i, 10px against 31px */
+    width: 61px; height: 61px; background: #0C00FF;   /* --blue */
+    display: block; position: relative; top: 62px;
+  }
+</style>
+<div id="art"><b>v</b><i></i></div>

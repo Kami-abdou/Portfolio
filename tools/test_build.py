@@ -2942,6 +2942,39 @@ class TestWorkCards(BuildCase):
                     self.assertIn(cls, row, "row %d has no %s" % (i, cls))
 
 
+    def test_the_rows_stack_until_the_wide_layout_has_room_for_them(self):
+        """A breakpoint is a cliff, and this one had a tablet on it.
+
+        The wide row is six columns -- number, name, line, domain, year,
+        arrow -- and the line takes whatever is left. What is left
+        depends on the window, and below about 900px there is almost
+        nothing: measured against the longest line on the page, the
+        line column is 97px at 761, 136 at 800, 156 at 820, 196 at 860,
+        236 at 900. At 761 that sentence wraps to SEVEN lines and the
+        row is 172px tall; one pixel narrower, stacked, it is one line
+        and 100px.
+
+        The switch used to sit at 760, which put every tablet on the
+        wrong side of it -- 768, an iPad held upright, is four pixels
+        in. It is 899 now, so the stack runs until the wide row has the
+        room it was drawn for, and the row is a flat 100px from a phone
+        to a laptop with no jump anywhere.
+
+        Pinned because the number is a measurement, not a preference,
+        and because nothing about the markup changes when it is wrong:
+        the page still renders, on the width nobody develops at.
+        """
+        css = (ROOT / "assets" / "styles.css").read_text(encoding="utf-8")
+        m = re.search(r"@media \(max-width: (\d+)px\) \{\s*\.index__link \{", css)
+        self.assertIsNotNone(
+            m, "the work rows no longer stack at any width, so a phone gets "
+               "six columns in 327px")
+        self.assertGreaterEqual(
+            int(m.group(1)), 899,
+            "the rows go back to six columns at %spx. Below 900 the line "
+            "column is under 240px and the description wraps to three, five, "
+            "seven lines; a tablet in portrait is 768" % m.group(1))
+
     def test_a_row_carries_its_cover_for_devices_that_cannot_hover(self):
         """This asserted the opposite until an outside reviewer read the
         site on a phone.
@@ -4657,16 +4690,56 @@ class TestCopyBudget(BuildCase):
                 into something a reader can disagree with.
           +7    the section heading and the two column labels.
 
+        430 was the apps shelf as six placeholders, and it was marked
+        PROVISIONAL because a cap fitted to "What it does, in one line."
+        six times measures nothing. Real entries have started landing,
+        so here is the argument it was waiting for.
+
+        465 was that section projected finished at six, and the
+        projection was wrong in the cheap direction: the shelf holds
+        FIVE. The sixth was a placeholder, and a tile reading
+        "Placeholder six / What it does, in one line." next to five
+        real apps says nothing except that something is missing.
+        Removing it is worth more than filling it would have been.
+
+        413 is the section actually finished. Measured, not guessed:
+
+          8    what a placeholder entry cost -- two words of name and
+               a six-word stub.
+          15   what a real one costs: ~2 of name, 13 of blurb, and the
+               visible word "Open". The screen-reader half of that link
+               is already uncounted; body_words drops .visually-hidden,
+               so an accessible link is not charged as prose.
+          413  the whole page with the five, built and counted. The cap
+               is 415.
+
+        So the number comes DOWN, 465 -> 415, and that is the point of
+        the rule rather than an exception to it. A cap fifty words
+        above a finished page is not a budget, it is permission: the
+        next paragraph to wander in gets through unexamined because
+        there was room. The ratchet this rule exists to stop only
+        turns one way.
+
+        The argument is still made once for the whole shelf, not once
+        per app. A sixth real app costs 15 words and needs 430; that
+        is an argument to make then, with the app in hand.
+
+        What it buys: the page said what he designed for other people
+        and nothing about what he has built on his own, which for a
+        designer who claims to build is the gap that matters most.
+
+        The counter-pressure is the 13, and it is a real limit. Migi's
+        first blurb was 17 words and Saint Hollow's was 15; both were
+        cut. One line is the unit here. A blurb that needs two is a
+        case study, and case studies have their own pages.
+
         The bar is unchanged and so is the shape of the rule: prose
-        creeping back onto this page still fails here. What this cap
-        will not buy is a paragraph -- 345 leaves about eight words of
-        slack, which is one more capability name and its line, or
-        nothing.
+        creeping back onto this page still fails here.
         """
         sys.path.insert(0, str(ROOT))
         from build import HOME_NOT_COPY
         n = self.words("index.html", HOME_NOT_COPY)
-        self.assertLess(n, 345, "the homepage body copy is %d words" % n)
+        self.assertLess(n, 415, "the homepage body copy is %d words" % n)
 
 
     def test_the_about_page_stays_lean(self):
@@ -5513,6 +5586,54 @@ class TestTheHookAndTheSignal(BuildCase):
                       "hook.js does not take the timing over from the "
                       "failsafe, so the class is pulled mid-sequence")
 
+    def test_a_resize_ends_the_hook_instead_of_stranding_it(self):
+        """Its coordinates are measured once, so a resize invalidates them.
+
+        play() reads the end of "Then I build them." in CSS pixels and
+        hands those numbers to an animation on an absolutely positioned
+        element. They describe the hero as it was at that instant. Make
+        the window narrower while the four seconds are running and the
+        numbers do not move: the cursor points at empty space, and
+        because it is absolutely positioned it drags the DOCUMENT's
+        width out with it -- measured at 615px of horizontal scroll
+        going from 1280 to 320, on a page that has none at either width
+        on its own.
+
+        A window being dragged is the obvious case and the rare one.
+        The common one is a phone or a tablet turned on its side during
+        the opening seconds of a first visit, where there is no window
+        to drag and the viewport changes anyway.
+
+        Finishing is what every other interruption here does, and it is
+        right rather than convenient: the finished state is the page as
+        it would be without this file, and a sequence measured against
+        a layout that no longer exists has nothing left to perform.
+
+        Width only. A mobile browser fires resize when its address bar
+        collapses, and that is not a new layout -- listening to that
+        would end the hook on the first scroll of every visit.
+        """
+        src = self.js("hook.js")
+        # assertTrue rather than assertRegex: a miss here should print
+        # the sentence that says what breaks, not the whole file.
+        self.assertTrue(
+            re.search(r"window\.addEventListener\('resize'", src),
+            "nothing ends the hook when the viewport changes, so a "
+            "rotation mid-sequence leaves the cursor pointing off the "
+            "side of the page and the document scrolling to meet it")
+        self.assertTrue(
+            re.search(r"window\.removeEventListener\('resize'", src),
+            "the resize listener is never taken off, so it outlives the "
+            "sequence it belongs to")
+        handler = re.search(r"function onResize\(\) \{([^}]*)\}", src)
+        self.assertIsNotNone(handler, "no named resize handler to read")
+        self.assertIn(
+            "innerWidth", handler.group(1),
+            "the hook ends on any resize, height included -- a mobile "
+            "address bar collapsing would kill it on the first scroll")
+        self.assertIn("finish()", handler.group(1),
+                      "the resize handler does not end the sequence")
+
     def test_the_failsafe_outlasts_the_sequence_it_guards(self):
         """A failsafe shorter than the hook pulls the class mid-play.
 
@@ -5950,6 +6071,11 @@ class TestNothingNeedsJavaScript(BuildCase):
         bad = []
         for sel, body in self._rules(css[start:]):
             if not sel or not any(h in body for h in self.HIDING):
+                continue
+            # A scrollbar is not page content. The shelf hides its
+            # own with ::-webkit-scrollbar and there is nothing behind
+            # it to become unreachable.
+            if "::-webkit-scrollbar" in sel:
                 continue
             if not any(g in sel for g in self.GATES):
                 bad.append(" ".join(sel.split())[:70])
@@ -6581,6 +6707,474 @@ class TestTheCapabilitiesArc(BuildCase):
             "the accent is on something other than the final line")
         self.assertIn(".cap__claim-line--last { color: var(--color-accent); }",
                       self.css())
+
+
+class TestTheAppsShelf(BuildCase):
+    """One frame and a row of tiles that swap it.
+
+    The shelf will be half filled for as long as it takes to record
+    the clips, so most of what matters here is that a missing file is
+    a state rather than a hole -- and that none of this is a second
+    implementation of something the site already does.
+    """
+
+    def css(self):
+        return (ROOT / "assets" / "styles.css").read_text(encoding="utf-8")
+
+    def section(self):
+        m = re.search(r'<section class="band[^"]*band--apps".*?</section>',
+                      self.html("index.html"), re.S)
+        self.assertIsNotNone(m, "the homepage has no apps shelf")
+        return m.group(0)
+
+    def test_it_reuses_the_viewer_rather_than_shipping_a_second_one(self):
+        """The case studies' tabs already do exactly this.
+
+        A new switcher would be a second keyboard model, a second
+        roving tabindex and a second no-JS story for one page. The
+        shelf is a [data-viewer] with .viewer__tab and .viewer__panel,
+        which means enhance.js drives it with no new code at all.
+        """
+        sec = self.section()
+        self.assertIn("data-viewer", sec,
+                      "the shelf is not wired to the viewer module")
+        self.assertIn("viewer__tab", sec)
+        self.assertIn("viewer__panel", sec)
+        js = (ROOT / "assets" / "enhance.js").read_text(encoding="utf-8")
+        self.assertEqual(
+            js.count("[data-viewer]"), 1,
+            "there is more than one viewer implementation in enhance.js")
+        self.assertNotIn("app__tab'", js,
+                         "the shelf grew its own click handling")
+
+    def test_a_clip_is_the_same_kind_of_clip_as_everywhere_else(self):
+        """.shot__video is what enhance.js plays in view and pauses out
+        of it, honours reduced motion for, and stops fighting once a
+        visitor has paused it. An app clip that is not one of those
+        would autoplay forever in a hidden panel."""
+        sys.path.insert(0, str(ROOT))
+        from build import SITE, app_asset
+        with_clips = [i for i in SITE.get("apps", {}).get("items", [])
+                      if app_asset(i.get("slug", ""), ".mp4")]
+        if not with_clips:
+            self.skipTest("no clips recorded yet")
+        sec = self.section()
+        for v in re.findall(r"<video[^>]*>", sec):
+            with self.subTest(v=v[:60]):
+                self.assertIn("shot__video", v,
+                              "an app clip is not a .shot__video, so "
+                              "nothing pauses it")
+                self.assertIn("muted", v)
+                self.assertIn("loop", v)
+                self.assertIn("playsinline", v,
+                              "iOS takes a clip without this fullscreen")
+                self.assertNotIn("autoplay", v,
+                                 "autoplay is added by enhance.js only "
+                                 "when motion is wanted; in the markup it "
+                                 "overrides that")
+
+    def test_a_missing_file_is_a_state_and_not_a_hole(self):
+        """Every app renders whatever it has, and the frame holds.
+
+        A clip, a still and a tile per app, all optional and all
+        arriving at different times. If the section only looked right
+        once every clip existed, it would look wrong for a month.
+        """
+        sys.path.insert(0, str(ROOT))
+        from build import SITE, app_asset
+        items = SITE.get("apps", {}).get("items", [])
+        self.assertGreaterEqual(len(items), 2,
+                                "a shelf of one needs no shelf")
+        sec = self.section()
+        for app in items:
+            slug = app["slug"]
+            with self.subTest(app=slug):
+                panel = re.search(
+                    r'<div class="viewer__panel app__panel[^"]*" id="app-%s".*?</div>\s*</div>'
+                    % re.escape(slug), sec, re.S)
+                self.assertIsNotNone(panel, "%s has no panel" % slug)
+                body = panel.group(0)
+                # Every suffix the frame knows how to show. Restated
+                # here rather than imported, so a build that quietly
+                # stops reading one of them fails instead of agreeing.
+                has = bool(app_asset(slug, ".mp4") or app_asset(slug, ".png")
+                           or app_asset(slug, ".jpg")
+                           or app_asset(slug, "-still.png"))
+                if has:
+                    self.assertRegex(body, r"<(video|img)",
+                                     "%s has media on disk and shows none" % slug)
+                else:
+                    self.assertIn("app__empty", body,
+                                  "%s has no media and no empty state, so "
+                                  "it renders as a blank box" % slug)
+                self.assertIn(app["name"], body, "%s lost its name" % slug)
+        # The frame is a fixed ratio, so the page does not reflow as
+        # clips land one at a time.
+        i = self.css().index(".app__frame {")
+        self.assertIn("aspect-ratio", self.css()[i:self.css().index("}", i)],
+                      "the frame has no reserved shape; the section will "
+                      "change height every time a clip is added")
+
+    def test_the_cheap_clip_is_offered_first(self):
+        """A browser takes the FIRST <source> it can play, so the order
+        is the whole decision.
+
+        Saint Hollow ships both: 0.5MB of WebM and 0.8MB of MP4 for the
+        same fourteen seconds, and Vellum 0.5MB against 0.8MB. Every
+        current browser plays VP9, so with WebM first almost nobody
+        fetches the MP4 and it costs only the repository. Reversed,
+        everybody fetches the bigger one on every app and the WebM is
+        dead weight. Nothing about the rendered
+        page looks different either way, which is exactly why this
+        needs a test rather than an eye.
+        """
+        sys.path.insert(0, str(ROOT))
+        from build import SITE, app_asset
+        sec = self.section()
+        checked = 0
+        for app in SITE.get("apps", {}).get("items", []):
+            slug = app["slug"]
+            if not (app_asset(slug, ".webm") and app_asset(slug, ".mp4")):
+                continue
+            checked += 1
+            with self.subTest(app=slug):
+                panel = re.search(
+                    r'<div class="viewer__panel app__panel[^"]*" id="app-%s".*?</div>\s*</div>'
+                    % re.escape(slug), sec, re.S)
+                self.assertIsNotNone(panel, "%s has no panel" % slug)
+                kinds = re.findall(r'<source src="[^"]+" type="(video/[a-z0-9]+)"',
+                                   panel.group(0))
+                self.assertIn("video/webm", kinds, "%s ships a WebM and offers none" % slug)
+                self.assertIn("video/mp4", kinds)
+                self.assertLess(
+                    kinds.index("video/webm"), kinds.index("video/mp4"),
+                    "%s offers the MP4 first, so every browser downloads the "
+                    "big one and the WebM is never used" % slug)
+        if not checked:
+            self.skipTest("no app ships both formats yet")
+
+    def test_every_clip_source_is_a_file_that_exists(self):
+        """A <source> that 404s renders NOTHING. It does not fall back
+        to the next one, and the frame goes blank with no error anyone
+        sees. The same trap the case-study covers have a test for."""
+        sec = self.section()
+        srcs = re.findall(r'<source src="([^"?]+)', sec)
+        self.assertTrue(srcs, "the shelf offers no clip at all")
+        for rel in srcs:
+            with self.subTest(src=rel):
+                self.assertTrue((ROOT / rel).is_file(),
+                                "%s is referenced by the shelf and is not on "
+                                "disk" % rel)
+
+    def test_the_open_word_and_the_cursor_label_are_exact_inverses(self):
+        """The word "Open" appears once per app, or the move fails twice.
+
+        It is printed in the corner of the frame and it rides the
+        pointer, and exactly one of those is meant to be true at a
+        time. Drift the two gates apart and there is no middle
+        outcome: in one direction the word is on the frame AND in the
+        cursor, which looks like a bug; in the other it is in neither,
+        and five screen recordings are silently clickable with nothing
+        saying so. A touch visitor or anyone whose script did not run
+        gets the second one, and neither of us would ever see it.
+
+        So the CSS that takes the word away and the JS that puts it in
+        the pointer are held to the same media query, character for
+        character, and the CSS is held to .js as well -- the pill is
+        script, and the page has to assume script can fail.
+        """
+        css = self.css()
+        js = (ROOT / "assets" / "enhance.js").read_text(encoding="utf-8")
+
+        # The query enhance.js tests before it creates the pill at all.
+        made = js.index("'cursor-label'")
+        gates = re.findall(r"matchMedia\('([^']+)'\)", js[:made])
+        self.assertTrue(gates, "nothing gates the cursor label any more")
+        js_q = gates[-1].strip().strip("()")
+
+        m = re.search(r"@media\s*\(([^{]+?)\)\s*\{\s*html\.js\s+\.app__open-word"
+                      r"\s*\{\s*display:\s*none", css)
+        self.assertIsNotNone(
+            m, "no '@media (...) { html.js .app__open-word { display: none } }'. "
+               "Without the rule the word is on screen twice wherever the "
+               "cursor carries it; without the .js on the rule it vanishes "
+               "for anyone whose script did not run, and the pill that was "
+               "supposed to replace it is script")
+        self.assertEqual(
+            m.group(1).strip(), js_q,
+            "the CSS hides the printed Open on '%s' and the JS only draws "
+            "the cursor one on '%s'; between those two sets of visitors "
+            "the word is doubled or missing" % (m.group(1).strip(), js_q))
+
+        labels = re.search(r"var LABELS = \[(.*?)\];", js, re.S)
+        self.assertIsNotNone(labels, "the cursor label has no table")
+        self.assertRegex(
+            labels.group(1), r"\['\.app__open',\s*'Open'\]",
+            "the app frame is not in the cursor label's table, so the "
+            "printed word is hidden and nothing replaces it")
+
+        sec = self.section()
+        self.assertEqual(
+            sec.count('class="app__open"'), sec.count('class="app__open-word"'),
+            "an app frame is a link with no word on it, or carries a word "
+            "with no link under it")
+
+    def test_every_clip_is_the_shape_of_the_frame_it_goes_in(self):
+        """A clip that is not 16/9 is cropped, silently, on both sides.
+
+        .app__frame is a fixed 16/9 box with object-fit: cover, so a
+        clip of any other shape still fills it -- by having a slice
+        taken off each edge, which is exactly where a window's own
+        chrome sits. Nothing errors and nothing looks broken; the app
+        just shows less of itself than it should.
+
+        This is not hypothetical. Chrome's screencast photographs the
+        browser WINDOW, not the viewport, so an unconstrained window
+        hands back 1280x633 for a 1280x720 page; scaling that to
+        1280x720 preserves the picture by storing a non-square pixel
+        ratio, and the browser dutifully paints it at 1456x720. The
+        file says 1280x720 everywhere you would think to look.
+
+        Measured from the MP4, whose tkhd box records the DISPLAY size
+        with that ratio already applied -- which is the number that
+        actually decides the crop. The WebM beside it comes off the
+        same frames through the same tool.
+        """
+        def tkhd_size(path):
+            """Display width and height out of an MP4's first tkhd."""
+            data = path.read_bytes()
+
+            def walk(start, end):
+                i = start
+                while i + 8 <= end:
+                    n = int.from_bytes(data[i:i + 4], "big")
+                    kind = data[i + 4:i + 8]
+                    if n < 8 or i + n > end:
+                        return None
+                    if kind in (b"moov", b"trak"):
+                        found = walk(i + 8, i + n)
+                        if found:
+                            return found
+                    elif kind == b"tkhd":
+                        at = i + 8
+                        ver = data[at]
+                        # version+flags, then the times (version 1 widens
+                        # them to 64 bits), 8 reserved, layer, alternate
+                        # group, volume, 2 reserved, and the 9-cell matrix
+                        at += 4 + (32 if ver == 1 else 20) + 8 + 8 + 36
+                        w, h = (int.from_bytes(data[at:at + 4], "big"),
+                                int.from_bytes(data[at + 4:at + 8], "big"))
+                        if w and h:                      # 16.16 fixed point
+                            return w / 65536.0, h / 65536.0
+                    i += n
+                return None
+
+            return walk(0, len(data))
+
+        sys.path.insert(0, str(ROOT))
+        from build import SITE, app_asset
+        checked = 0
+        for app in SITE.get("apps", {}).get("items", []):
+            rel = app_asset(app["slug"], ".mp4")
+            if not rel:
+                continue
+            size = tkhd_size(ROOT / rel)
+            self.assertIsNotNone(size, "%s has no readable tkhd" % rel)
+            checked += 1
+            with self.subTest(clip=rel):
+                w, h = size
+                ratio, want = w / h, 16 / 9.0
+                wide = ratio > want
+                lost = 100 * (1 - (want / ratio if wide else ratio / want)) / 2
+                self.assertAlmostEqual(
+                    ratio, want, delta=0.02,
+                    msg="%s displays at %.0fx%.0f, which is %.2f:1 against "
+                        "the frame's 1.78:1, so the shelf takes %.0f%% off "
+                        "%s of it" % (rel, w, h, ratio, lost,
+                                      "each side" if wide else "top and bottom"))
+        self.assertTrue(checked, "no clip on the shelf could be measured")
+
+    def test_every_poster_is_a_file_that_exists(self):
+        """Until the clip is asked for, the poster IS the app.
+
+        preload="none" means the <video> fetches nothing until the
+        in-view watcher presses play, and a panel nobody opens never
+        plays at all -- so for every app but the first one, the poster
+        is the only thing in the frame. A poster that 404s raises no
+        error and shows no broken image: the element paints the page
+        background, the app looks unfinished, and nothing says why.
+        The <source> test next door cannot see this, because a poster
+        is an attribute rather than a child.
+        """
+        sec = self.section()
+        posters = re.findall(r'<video[^>]*\sposter="([^"?]+)', sec)
+        self.assertTrue(posters, "not one clip on the shelf declares a poster, "
+                                 "so every unopened panel is an empty box")
+        for rel in posters:
+            with self.subTest(poster=rel):
+                self.assertTrue(
+                    (ROOT / rel).is_file(),
+                    "%s is the poster for a clip and is not on disk" % rel)
+
+    def test_an_app_links_out_only_when_there_is_somewhere_to_go(self):
+        """The clip is the evidence; the link is the thing itself.
+
+        An app with an address has to offer it, or the shelf is a
+        showreel -- and the frame is what offers it, because the frame
+        is what the reader is looking at. An app without one -- jolli
+        has no public address yet -- has to offer nothing, not a
+        frame that looks clickable and not an "Open" pointing at the
+        string "None". That reads as a broken link and as a claim the
+        work is live, which it is not.
+
+        One control per app, named for the app. The visible word is
+        "Open" alone, which is fine beside the name but useless in a
+        list of links read out on their own, so the accessible name
+        carries the app as well.
+        """
+        sys.path.insert(0, str(ROOT))
+        from build import SITE
+        sec = self.section()
+        for app in SITE.get("apps", {}).get("items", []):
+            slug = app["slug"]
+            url = (app.get("url") or "").strip()
+            panel = re.search(
+                r'<div class="viewer__panel app__panel[^"]*" id="app-%s".*?</div>\s*</div>'
+                % re.escape(slug), sec, re.S)
+            self.assertIsNotNone(panel, "%s has no panel" % slug)
+            body = panel.group(0)
+            with self.subTest(app=slug):
+                if not url:
+                    self.assertNotIn(
+                        "app__open", body,
+                        "%s has no address and still renders a link" % slug)
+                    continue
+                m = re.search(r'<a class="app__open" href="([^"]+)"[^>]*>(.*?)</a>',
+                              body, re.S)
+                self.assertIsNotNone(
+                    m, "%s has an address and does not offer it" % slug)
+                self.assertEqual(m.group(1), url)
+                self.assertIn(
+                    '<div class="app__frame">', m.group(2),
+                    "%s links out, but not from the frame -- the target is "
+                    "somewhere other than the thing being looked at" % slug)
+                self.assertIn(
+                    "Open %s" % app["name"], m.group(2),
+                    "%s's link is called \"Open\" and nothing else, which "
+                    "is five identical links to a screen reader" % slug)
+                self.assertEqual(
+                    body.count('class="app__open"'), 1,
+                    "%s has more than one way out, so it is two tab stops "
+                    "to the same address" % slug)
+
+    def test_a_loop_that_cannot_be_paused_offers_a_still(self):
+        """An animated PNG ignores prefers-reduced-motion. <picture> does not.
+
+        A <video> can be paused, and the one the shelf emits is driven
+        by the same in-view watcher the case studies use, which already
+        respects the setting. An animated PNG in an <img> has no such
+        switch: it starts when it loads and runs forever, and no CSS
+        stops it. So the choice has to be made in markup, by <picture>,
+        before the animation is ever fetched.
+        """
+        sys.path.insert(0, str(ROOT))
+        from build import SITE, app_asset
+        sec = self.section()
+        checked = 0
+        for app in SITE.get("apps", {}).get("items", []):
+            slug = app["slug"]
+            loop = app_asset(slug, ".png")
+            # A .mp4 wins the frame, so its .png is never the thing moving.
+            if not loop or app_asset(slug, ".mp4"):
+                continue
+            # acTL is the APNG animation-control chunk. Without it the
+            # file is an ordinary still and there is nothing to pause.
+            if b"acTL" not in (ROOT / loop).read_bytes():
+                continue
+            checked += 1
+            with self.subTest(app=slug):
+                panel = re.search(
+                    r'<div class="viewer__panel app__panel[^"]*" id="app-%s".*?</div>\s*</div>'
+                    % re.escape(slug), sec, re.S)
+                self.assertIsNotNone(panel, "%s has no panel" % slug)
+                body = panel.group(0)
+                m = re.search(
+                    r'<source media="\(prefers-reduced-motion: reduce\)"'
+                    r' srcset="([^"?]+)', body)
+                self.assertIsNotNone(
+                    m, "%s animates forever and offers nothing to a reader "
+                       "who asked not to be moved" % slug)
+                # ...and the moving one is what everybody else gets.
+                # Without this the build could quietly serve the still
+                # to all readers and still satisfy the line above.
+                shown = re.search(r'<img class="app__media" src="([^"?]+)', body)
+                self.assertIsNotNone(shown, "%s shows no image at all" % slug)
+                self.assertEqual(
+                    shown.group(1), loop,
+                    "%s has a loop on disk but the frame shows %s instead"
+                    % (slug, shown.group(1)))
+                still = ROOT / m.group(1)
+                self.assertTrue(still.is_file(),
+                                "%s points reduced motion at a file that is "
+                                "not there, and a <source> that 404s renders "
+                                "nothing" % slug)
+                self.assertNotIn(
+                    b"acTL", still.read_bytes(),
+                    "%s offers reduced motion a still that is itself "
+                    "animated" % slug)
+        if not checked:
+            self.skipTest("nothing on the shelf animates on its own yet")
+
+    def test_the_frame_does_not_load_a_video_sized_image(self):
+        """A clip waits to be played. An image does not.
+
+        The <video> the shelf emits is preload="none", so a heavy
+        recording costs nothing until someone asks for it. Every image
+        here loads on its own as the section comes into view, so the
+        weight is spent whether or not the reader cares. The budget is
+        the difference between the two.
+        """
+        sys.path.insert(0, str(ROOT))
+        from build import SITE, app_asset
+        for app in SITE.get("apps", {}).get("items", []):
+            slug = app["slug"]
+            for rel, cap, what in (
+                    (app_asset(slug, ".png"), 500_000, "frame"),
+                    (app_asset(slug, ".jpg"), 500_000, "frame"),
+                    (app_asset(slug, "-still.png"), 500_000, "frame"),
+                    (app_asset(slug, "-icon.png"), 50_000, "tile")):
+                if not rel:
+                    continue
+                with self.subTest(file=rel):
+                    n = (ROOT / rel).stat().st_size
+                    self.assertLess(
+                        n, cap,
+                        "%s is %.0f KB; the %s loads without being asked for, "
+                        "so it is paid for by everyone who scrolls past"
+                        % (rel, n / 1024.0, what))
+
+    def test_every_tile_says_which_app_it_is(self):
+        """The tiles are icons. An icon with no name is a guess.
+
+        The visible label is the picture; the accessible one has to be
+        the word, or a screen reader gets a tablist of buttons called
+        nothing.
+        """
+        sec = self.section()
+        tabs = re.findall(r'<button class="viewer__tab app__tab[^>]*>(.*?)</button>',
+                          sec, re.S)
+        self.assertTrue(tabs, "the shelf has no tiles")
+        sys.path.insert(0, str(ROOT))
+        from build import SITE
+        names = [i["name"] for i in SITE["apps"]["items"]]
+        self.assertEqual(len(tabs), len(names))
+        for tab, name in zip(tabs, names):
+            with self.subTest(name=name):
+                self.assertIn("visually-hidden", tab,
+                              "a tile has no accessible name")
+                self.assertIn(name, tab)
+        for attr in ('role="tab"', "aria-selected", "aria-controls"):
+            self.assertIn(attr, sec, "the shelf is missing %s" % attr)
 
 
 if __name__ == "__main__":

@@ -1644,6 +1644,143 @@ def _bulge(row, rows):
     return math.cos(math.radians(t * CAP_ARC_SPAN))
 
 
+def app_asset(slug, suffix):
+    """site/apps/<slug><suffix> if it is there, else None.
+
+    Found by slug rather than named in site.json, for the same reason
+    assets/tools works that way: the clips are being recorded one at a
+    time, and dropping a file in should be the whole of adding it. No
+    JSON edit, no build change.
+    """
+    rel = "site/apps/%s%s" % (slug, suffix)
+    return rel if (ROOT / rel).is_file() else None
+
+
+def apps_block(depth=0):
+    """The shelf: one big frame and a row of tiles that swap it.
+
+    MARKUP ONLY -- the switching is the viewer module enhance.js
+    already runs for the case studies' screen-in-screen tabs, the
+    play-in-view behaviour is the `.shot__video` watcher it already
+    runs for their clips, and the "Open" that rides the pointer over
+    the frame is the `.cursor-label` it already runs for screenshots
+    and work rows. All three are reused as they are. A new section
+    that behaves like the rest of the site is worth more than a new
+    module that behaves like the reference.
+
+    Which means the no-JS story is inherited too: `.js .viewer__panel`
+    is what hides the inactive ones, so without script every app is on
+    the page, stacked, each with its own still. The shelf of tiles
+    hides itself in that case -- `html:not(.js) .viewer__tabs` -- since
+    tabs that cannot switch anything are furniture.
+
+    Every piece of media is optional and independently so. A missing
+    icon falls back to a monogram in the site's own type; a missing
+    clip falls back to the still; neither leaves an empty frame that
+    says the recording is coming. The shelf has to look finished while
+    it is being filled, because it will be half-filled for weeks.
+    """
+    block = SITE.get("apps") or {}
+    items = [i for i in block.get("items", []) if usable(i.get("name"))]
+    if len(items) < 2:
+        return ""
+    up = "../" * depth
+    tabs, panels = [], []
+    for n, app in enumerate(items):
+        slug = app.get("slug") or re.sub(r"[^a-z0-9]+", "-", app["name"].lower()).strip("-")
+        icon = app_asset(slug, "-icon.png")
+        # WebM first, because it is a fraction of the MP4's weight and
+        # every current browser plays it; the MP4 is the fallback for the
+        # ones that do not, and a slug may ship either or both.
+        sources = [(app_asset(slug, ".webm"), "video/webm"),
+                   (app_asset(slug, ".mp4"), "video/mp4")]
+        sources = [(rel, kind) for rel, kind in sources if rel]
+        # An animated PNG is a clip for an app whose own art is pixels:
+        # it needs no codec to make and none to play, and it carries its
+        # first frame as the still every fallback already wants.
+        loop = app_asset(slug, ".png")
+        poster = app_asset(slug, ".jpg") or app_asset(slug, "-still.png")
+        on = " is-on" if n == 0 else ""
+        mark = ('<img src="%s%s%s" alt="" width="44" height="44" loading="lazy" decoding="async">'
+                % (up, e(icon), asset_v(icon))) if icon else (
+                '<span class="app__mono" aria-hidden="true">%s</span>'
+                % e(app["name"].strip()[:1].upper()))
+        tabs.append(
+            '          <button class="viewer__tab app__tab%s" type="button" role="tab"'
+            ' aria-selected="%s" aria-controls="app-%s" id="apptab-%s" tabindex="%d">'
+            '%s<span class="visually-hidden">%s</span></button>'
+            % (on, "true" if n == 0 else "false", slug, slug, 0 if n == 0 else -1,
+               mark, e(app["name"])))
+
+        if sources:
+            size = png_size(ROOT / poster) if poster else None
+            dims = ' width="%d" height="%d"' % size if size else ""
+            media = ('<video class="shot__video app__media" muted loop playsinline'
+                     ' preload="none"%s%s>%s</video>'
+                     % (' poster="%s%s%s"' % (up, e(poster), asset_v(poster)) if poster else "",
+                        dims,
+                        "".join('<source src="%s%s%s" type="%s">'
+                                % (up, e(rel), asset_v(rel), kind)
+                                for rel, kind in sources)))
+        elif loop or poster:
+            src = loop or poster
+            size = png_size(ROOT / src)
+            dims = ' width="%d" height="%d"' % size if size else ""
+            img = ('<img class="app__media" src="%s%s%s" alt="%s"%s'
+                   ' loading="lazy" decoding="async">'
+                   % (up, e(src), asset_v(src), e("%s, in use" % app["name"]), dims))
+            # A looping PNG cannot be paused the way a <video> can, so anyone
+            # who asked not to be moved is served the still instead. <picture>
+            # does that in markup: no script, and the choice is made before
+            # the animation is ever fetched.
+            if loop and poster:
+                media = ('<picture><source media="(prefers-reduced-motion: reduce)"'
+                         ' srcset="%s%s%s">%s</picture>'
+                         % (up, e(poster), asset_v(poster), img))
+            else:
+                media = img
+        else:
+            media = ('<p class="app__empty">Recording on the way.</p>')
+
+        # The frame IS the link, so the thing you want to click is the
+        # thing you are looking at -- the same move the work rows make.
+        # One control per app: there is no second "Open" to tab past,
+        # and the word lives inside this link rather than beside it.
+        #
+        # Where there is a pointer, enhance.js says "Open" in the cursor
+        # label it already runs for screenshots and work rows, and the
+        # word hides itself. Where there is not -- a touch screen, or no
+        # script at all -- the word stays put, because a screenshot that
+        # is secretly clickable is not an affordance. The CSS and the
+        # JS gate on the same media query, and a test holds them to it.
+        frame = '<div class="app__frame">%s</div>' % media
+        if usable(app.get("url")):
+            frame = ('<a class="app__open" href="%s"%s>%s'
+                     '<span class="app__open-word" aria-hidden="true">Open</span>'
+                     '<span class="visually-hidden">Open %s%s</span></a>'
+                     % (e(app["url"]), NEW_TAB, frame, e(app["name"]), NEW_TAB_NOTE))
+        blurb = ('<p class="app__blurb">%s</p>' % e(app["blurb"])) if usable(app.get("blurb")) else ""
+        panels.append(
+            '        <div class="viewer__panel app__panel%s" id="app-%s" role="tabpanel"'
+            ' aria-labelledby="apptab-%s">\n'
+            '          %s\n'
+            '          <div class="app__say"><h3 class="app__name">%s</h3>%s</div>\n'
+            '        </div>' % (on, slug, slug, frame, e(app["name"]), blurb))
+
+    return """
+    <section class="band shell band--apps" aria-labelledby="apps">
+%s
+      <div class="apps" data-viewer>
+%s
+        <div class="viewer__tabs app__shelf" role="tablist" aria-label="%s">
+%s
+        </div>
+      </div>
+    </section>
+""" % (band_bar(block.get("heading", "Apps"), "%02d" % len(items), heading_id="apps"),
+       "\n".join(panels), e(block.get("heading", "Apps")), "\n".join(tabs))
+
+
 def capabilities_block():
     """What I do, as two lists the arc is drawn through.
 
@@ -1847,6 +1984,9 @@ def build_index(projects):
     # After the work and before the offer: what was done, then what
     # can be done, then how to start. The order is the argument.
     out.append(capabilities_block())
+
+    # ── The apps shelf ────────────────────────────────
+    out.append(apps_block())
 
     # ── Ways to work together ────────────────────────────────────────
     out.append(ways_block())

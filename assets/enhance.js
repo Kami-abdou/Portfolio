@@ -128,7 +128,13 @@
   if (window.matchMedia('(pointer: fine)').matches) {
     var LABELS = [
       ['.shot__btn', 'Open'],
-      ['.card__link', 'Read']
+      ['.card__link', 'Read'],
+      /* The apps shelf: the whole frame opens the app, and the word
+         "Open" is here instead of under the blurb. .app__open-word is
+         the same word printed in the corner for anyone this label
+         never reaches, and it hides itself behind the same media
+         query that creates this one. */
+      ['.app__open', 'Open']
     ];
 
     var pill = document.createElement('div');

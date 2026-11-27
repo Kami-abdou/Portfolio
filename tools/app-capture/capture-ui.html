@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf-8"><title>migi capture</title>
+<style>html,body{margin:0;background:#2b2f3a}
+ #app{width:1100px;height:500px;border:0;display:block}</style>
+<iframe id="app" src="/src/Migi/src/chat/chat.html"></iframe>
+<script>
+// Migi's chat.html sets a strict CSP, which blocks the data: SVG the
+// foreignObject trick needs. This page has no CSP and is same-origin, so
+// it can reach into the iframe, lift the card, and rasterise it here.
+const F = () => document.getElementById('app').contentDocument;
+const W = () => document.getElementById('app').contentWindow;
+let CSS = '', VARS = '';
+
+window.__ready = async function () {
+  CSS = await (await fetch('/src/Migi/src/chat/chat.css')).text();
+  const names = [...new Set(CSS.match(/--[\w-]+/g) || [])];
+  const d = F();
+  const root = W().getComputedStyle(d.documentElement);
+  const bod = W().getComputedStyle(d.body);
+  VARS = names.map(n => n + ':' + (root.getPropertyValue(n) || bod.getPropertyValue(n)).trim())
+              .filter(s => s.split(':').slice(1).join(':').trim()).join(';');
+  return { css: CSS.length, vars: names.length, card: !!d.getElementById('card') };
+};
+
+window.__shoot = async function (name, scale) {
+  const d = F(), el = d.getElementById('card');
+  const r = el.getBoundingClientRect();
+  const clone = el.cloneNode(true);
+  // <canvas> serialises as an empty element, so each becomes an <img> of itself
+  const src = el.querySelectorAll('canvas'), dst = clone.querySelectorAll('canvas');
+  for (let i = 0; i < src.length; i++) {
+    const cs = W().getComputedStyle(src[i]);
+    const img = d.createElement('img');
+    img.setAttribute('src', src[i].toDataURL());
+    img.setAttribute('style', 'width:' + cs.width + ';height:' + cs.height +
+                     ';border-radius:' + cs.borderRadius + ';display:block');
+    dst[i].replaceWith(img);
+  }
+  clone.setAttribute('style', (clone.getAttribute('style') || '') +
+                     ';width:' + r.width + 'px;height:' + r.height + 'px;margin:0');
+  const PAD = 28;                                   // room for the card's shadow
+  const w = Math.ceil(r.width) + PAD * 2, h = Math.ceil(r.height) + PAD * 2;
+  const xml = new XMLSerializer().serializeToString(clone);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(w * scale) +
+    '" height="' + Math.round(h * scale) + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+    '<foreignObject x="0" y="0" width="' + w + '" height="' + h + '">' +
+    '<div xmlns="http://www.w3.org/1999/xhtml" id="wrap">' +
+    // The custom properties go in a style RULE, not a style ATTRIBUTE:
+    // --font's value contains double quotes, which would close the
+    // attribute and leave the SVG unparseable (it fails silently, as an
+    // image that never loads).
+    '<style>#wrap{' + VARS + ';font-family:var(--font);padding:' + PAD +
+    'px;box-sizing:border-box;width:' + w + 'px;height:' + h + 'px}' +
+    CSS + '</style>' + xml + '</div></foreignObject></svg>';
+  // data:, not blob: -- measured, a blob: URL taints the canvas in Chrome
+  // and toBlob() then refuses to export it.
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  const im = new Image();
+  await new Promise((res, rej) => {
+    im.onload = res; im.onerror = () => rej(new Error('svg image failed'));
+    setTimeout(() => rej(new Error('svg image timed out')), 5000);
+    im.src = url;
+  });
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+  const x = cv.getContext('2d');
+  x.drawImage(im, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+  const resp = await fetch('/save/' + name, { method: 'POST', body: blob });
+  return { name: name, px: cv.width + 'x' + cv.height, bytes: blob.size,
+           card: Math.round(r.width) + 'x' + Math.round(r.height),
+           pad: PAD, saved: resp.status };
+};
+
+// click one of the chat's own suggestion chips, by its text
+window.__chip = function (text) {
+  const d = F();
+  const b = [...d.querySelectorAll('button')].find(e => e.textContent.trim() === text);
+  if (!b) return 'no chip: ' + text;
+  b.click(); return 'clicked';
+};
+window.__state = function () {
+  const d = F();
+  return { thread: d.getElementById('thread').textContent.trim().length,
+           cites: d.querySelectorAll('.thread sup, .thread .cite, .thread button').length };
+};
+</script>

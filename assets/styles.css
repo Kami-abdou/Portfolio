@@ -2438,7 +2438,16 @@ html { scroll-snap-type: y proximity; }
 .section__summary::marker { content: ""; }
 
 .section__summary > .project__eyebrow { grid-column: 1; grid-row: 1; margin: 0; }
-.section__summary > h2 { grid-column: 1; grid-row: 2; margin: 0; }
+.section__summary > h2 {
+  grid-column: 1; grid-row: 2; margin: 0;
+  /* A heading is never a reason for the page to scroll sideways. At
+     320px this column was 117px wide and "unprotected" is wider than
+     that, so the word hung out past the viewport and took the
+     document's scroll width with it -- invisibly, because the summary
+     is a flex box and the overflow does not show up in scrollWidth. */
+  overflow-wrap: break-word;
+}
+
 .section__count {
   grid-column: 2; grid-row: 1 / span 2;
   font-family: var(--font-mono);
@@ -2471,6 +2480,33 @@ html { scroll-snap-type: y proximity; }
   transform: rotate(90deg);
   background:
     linear-gradient(currentColor, currentColor) center / 11px 1px no-repeat;
+}
+
+/* On a phone the heading gets the line to itself.
+
+   The three columns are heading | count | chevron, and the last two
+   are not negotiable widths, so everything they take comes out of the
+   heading. Measured on the longest one -- "Written for twenty, sat
+   down with fifteen", set at 36px: the heading column is 117px at
+   320, and the page overflowed sideways by 49px because "unprotected"
+   is wider than that; 152px at 360, overflowing by 9; 167px at 375,
+   no overflow but SIX lines of two words each. Only at 540 does the
+   heading get a column wide enough to behave.
+
+   So below 640 the count and the chevron move up onto the eyebrow's
+   row -- where the other small label already is -- and the heading
+   takes the full width underneath. Nothing is dropped and nothing
+   above 639 moves. Worst case at 320 goes from seven lines to four.
+
+   AFTER the rules it overrides, not next to the h2 where it reads
+   better: these selectors are no more specific than the base ones, so
+   placed earlier they lose, and the count stays spanning both rows --
+   printed straight through the middle of the heading it was supposed
+   to make room for. */
+@media (max-width: 639px) {
+  .section__summary > h2 { grid-column: 1 / -1; grid-row: 2; }
+  .section__count { grid-row: 1; align-self: center; }
+  .section__summary::after { grid-row: 1; }
 }
 
 .section__summary:hover::after,
@@ -4124,7 +4160,21 @@ html { scroll-snap-type: y proximity; }
    not going to be mistaken for anything but fintech), and it is on the
    case study either way. The arrow goes too: there is no hover on a
    phone, so it was pointing at nothing. */
-@media (max-width: 760px) {
+/* 899 and not 760. At 760 the switch was a cliff with the whole of
+   tablet on the wrong side of it: 760px gave the line its own row and
+   one line of text, 761px handed the same sentence a 97px column and
+   seven. The row went from 100px tall to 172px, and 768 -- an iPad
+   held upright, the single commonest width after a phone -- sat four
+   pixels into the bad side.
+
+   The six-column row needs the width it was drawn for. Measured, with
+   the longest line on the page: 761px/7 lines, 800/5, 820/4, 860/3,
+   900/3 but back to a 100px row, 960/2. 900 is the first width where
+   the row is no worse than the stacked one, and it is the breakpoint
+   the rest of this sheet already turns on, so it is not a new number
+   to remember. Below it the stack is not a fallback -- it is the
+   better layout, and now tablets get it. */
+@media (max-width: 899px) {
   .index__link {
     grid-template-columns: 1.75rem minmax(0, 1fr) auto;
     grid-template-areas:
@@ -4946,3 +4996,190 @@ html { scroll-snap-type: y proximity; }
 }
 @media print { .signal__ghost-arc { display: none; } }
 @media (forced-colors: active) { .signal__ghost-arc { display: none; } }
+
+/* ══════════════════════════════════════════════════════════
+   THE APPS SHELF — one frame, a row of tiles that swap it
+   ══════════════════════════════════════════════════════════
+   A big media frame with the apps along the bottom, after a reference
+   the owner sent. The switching is the viewer module the case studies
+   already use and the clips are .shot__video, so everything below is
+   layout: there is no second tab implementation and no second video
+   watcher on this site.
+
+   The frame holds its shape whatever is in it. A clip, a still or
+   nothing at all gives the same box, because the shelf will be half
+   filled for as long as it takes to record ten screens and a section
+   that changes height as each one lands is a section nobody finishes
+   filling. */
+.band--apps { padding-block: var(--space-16) var(--space-12); }
+.apps { display: grid; gap: var(--space-6); }
+
+.app__frame {
+  position: relative;
+  /* 16/9 at every width. It used to be 16/10 below 900px, which meant
+     object-fit: cover shaved 5% off each side of a 16/9 source exactly
+     where a window's edge sits. One ratio, the one screen recordings
+     actually are, and nothing gets cropped. */
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-alt);
+}
+.app__media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* The empty state is a state, not a gap. It says which of the two
+   things is missing so the folder it belongs in is obvious. */
+.app__empty {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+.app__say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+}
+.app__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-heading);
+}
+.app__blurb { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+
+/* ── the frame is the link ────────────────────────────────
+   The word "Open" used to sit at the end of the line under the frame,
+   which put the smallest target on the panel furthest from the thing
+   it opens. Now the frame itself is the link and the pointer carries
+   the word: .cursor-label, the same pill that already says "Open" on
+   a screenshot and "Read" on a work row.
+
+   A cursor cannot be relied on. On a touch screen there is no hover,
+   and with no script there is no pill, and in both cases a screenshot
+   that is secretly clickable is not an affordance at all. So the word
+   is printed in the corner of the frame by default and taken away
+   only where the pill replaces it -- which is exactly the media query
+   enhance.js tests before it builds one. The two have to agree; if
+   they drift, either the word appears twice or it appears nowhere,
+   and test_the_open_word_and_the_cursor_label_are_exact_inverses
+   fails. */
+.app__open {
+  display: block;
+  position: relative;
+  border-radius: var(--radius-xl);
+  text-decoration: none;
+  color: inherit;
+}
+.app__open:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+.app__open-word {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-inverse);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.01em;
+  /* This badge sits on someone else's pixels rather than on the page,
+     so the theme cannot tell it what it is standing against: in dark
+     mode it is a near-white pill, and AlienAI's frame is a near-white
+     screenshot. A hairline in its own text colour fixes that in both
+     directions at once -- a light pill gets a dark edge, a dark pill
+     a light one -- without a second colour to keep in step. The word
+     itself was always legible; this is the pill's outline. */
+  box-shadow: 0 0 0 1px var(--color-text-inverse);
+  /* It sits on top of a screen recording, so it cannot be a click
+     target of its own -- the link underneath is the control. */
+  pointer-events: none;
+}
+@media (pointer: fine) {
+  html.js .app__open-word { display: none; }
+}
+
+/* ── the shelf ────────────────────────────────────────────
+   Scrolls sideways rather than wrapping. A wrapped shelf changes
+   height as apps are added, which moves everything under it; one row
+   that scrolls does not, and it is the behaviour the reference has. */
+.app__shelf {
+  display: flex;
+  /* Explicit, because .viewer__tabs wraps and this inherits from it.
+     Without it the shelf was two rows at 390px -- measured, 6 tiles
+     needing 420px in a 342px line -- which is the height change this
+     row exists to avoid. */
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding: var(--space-2) 0;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.app__shelf::-webkit-scrollbar { display: none; }
+.app__tab {
+  flex: none;
+  /* Positioned so the shelf can clip what is inside it. Each tile
+     carries its name in a .visually-hidden span, which is
+     position:absolute -- and an absolutely positioned box is only
+     clipped by a scroll container that is in its containing-block
+     chain. With no positioned ancestor inside the shelf, the span of
+     the last tile resolved against something outside it, escaped the
+     overflow-x:auto, and pushed the whole DOCUMENT 23px wide at
+     320px. A 1px label nobody can see, giving the page a horizontal
+     scrollbar on the narrowest phones. */
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-raised);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: border-color .25s var(--ease-out), background .25s var(--ease-out),
+              transform .25s var(--ease-out);
+}
+.app__tab img { width: 44px; height: 44px; object-fit: contain; border-radius: var(--radius-md); }
+/* Same monogram as a tool with no mark: the site's own type rather
+   than something pretending to be a logo. */
+.app__mono {
+  display: grid;
+  place-items: center;
+  width: 44px; height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-bright);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-base);
+}
+@media (hover: hover) {
+  .app__tab:hover { border-color: var(--color-border-strong); transform: translateY(-2px); }
+}
+.app__tab.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.app__tab:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
+@media (min-width: 900px) {
+  .app__tab { width: 68px; height: 68px; }
+}

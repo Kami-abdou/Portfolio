@@ -105,6 +105,41 @@
   ],
   "replyTime": "Usually a reply the same day.",
   "buildProof": "This site is the proof: my Figma, my code, and a test suite that checks its own claims.",
+  "apps": {
+    "heading": "I build apps. A lot of apps.",
+    "note": "Drop files in site/apps/ named after the slug. The frame takes, in order: <slug>.webm and/or <slug>.mp4 for a screen recording, <slug>.png for a looping animated PNG, or a still. The still is <slug>.jpg or <slug>-still.png, and it is also what a reduced-motion reader gets instead of the loop. <slug>-icon.png is the shelf tile. Every file is optional and independent -- a missing icon falls back to a monogram, a missing frame says the recording is coming -- so they can arrive one at a time. To add an app, add an item here and drop its files in; an item with no files still renders, so the entry can come first. Remove an item rather than leave an empty one -- a tile that says nothing is worse than one fewer tile.",
+    "items": [
+      {
+        "slug": "migi",
+        "name": "Migi",
+        "blurb": "A desktop pet that answers from your own documents and cites the line.",
+        "url": "https://github.com/Kami-abdou/Migi"
+      },
+      {
+        "slug": "alienai",
+        "name": "AlienAI",
+        "blurb": "A concept product's site: customer calls become research anyone can read.",
+        "url": "https://alienai.framer.website"
+      },
+      {
+        "slug": "vellum",
+        "name": "Vellum",
+        "blurb": "A concept MCP server, pitched with a live design-token playground.",
+        "url": "https://vellummcp.framer.website"
+      },
+      {
+        "slug": "jolli",
+        "name": "jolli",
+        "blurb": "A studio site in three languages, with booking, payments and invoicing."
+      },
+      {
+        "slug": "saint-hollow",
+        "name": "Saint Hollow",
+        "blurb": "A pixel horror game in a browser tab. Every wound is a door.",
+        "url": "https://abdouyaackoubi.itch.io/saint-hollow"
+      }
+    ]
+  },
   "capabilities": {
     "heading": "What I do",
     "claim": "I design the experience.\nAnd the intelligence\nbehind it.",

@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><title>sprite icon</title>
+<style>html,body{margin:0;background:#15181f;color:#9aa4b2;font:12px ui-monospace,monospace}
+ #app{width:960px;height:600px;border:0;display:block;opacity:.25}
+ canvas{image-rendering:pixelated;border:1px solid #2a3140;margin:8px}</style>
+<iframe id="app" src="about:blank"></iframe>
+<div><canvas id="out" width="256" height="256"></canvas><span id="log">idle</span></div>
+<script>
+// Lifts one sprite out of a game that draws its own art in code, and saves
+// it as a shelf tile. The game runs in the iframe exactly as it ships; this
+// page only reads a canvas it already made, so the tile is the game's own
+// artwork rather than a crop of a dark screenshot.
+window.__open = function (url) {
+  document.getElementById('app').src = url;
+  return new Promise(r => { document.getElementById('app').onload = () => setTimeout(r, 900); });
+};
+
+// `expr` is evaluated INSIDE the game, e.g. "SPR.wren.down[0]". It has to
+// be eval and not a window lookup: a top-level `const SPR = {}` in a
+// classic script is script-scoped, so it never lands on window.
+function grab(expr) {
+  const c = document.getElementById('app').contentWindow.eval(expr);
+  if (!c || !c.width) throw new Error(expr + ' is not a canvas');
+  return c;
+}
+window.__pick = function (expr) {
+  const c = grab(expr);
+  return { w: c.width, h: c.height };
+};
+
+window.__icon = async function (expr, name, opts) {
+  opts = opts || {};
+  const src = grab(expr);
+  const PX = 256, out = document.getElementById('out');
+  const g = out.getContext('2d');
+  g.clearRect(0, 0, PX, PX);
+  if (opts.bg) { g.fillStyle = opts.bg; g.fillRect(0, 0, PX, PX); }
+  // trim to painted pixels so the tile is the character, not its margin
+  const probe = document.createElement('canvas');
+  probe.width = src.width; probe.height = src.height;
+  probe.getContext('2d').drawImage(src, 0, 0);
+  const d = probe.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+  let x0 = src.width, y0 = src.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) {
+    if (d[(y * src.width + x) * 4 + 3] > 8) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  const sw = x1 - x0 + 1, sh = y1 - y0 + 1;
+  const pad = opts.pad === undefined ? 0.1 : opts.pad;
+  const scale = Math.floor((PX * (1 - pad * 2)) / Math.max(sw, sh)) || 1;
+  const dw = sw * scale, dh = sh * scale;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(src, x0, y0, sw, sh, Math.round((PX - dw) / 2), Math.round((PX - dh) / 2), dw, dh);
+  const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+  const resp = await fetch('/save/' + name, { method: 'POST', body: blob });
+  document.getElementById('log').textContent = name + ' ' + blob.size + 'B';
+  return { name: name, src: src.width + 'x' + src.height, trimmed: sw + 'x' + sh,
+           scale: scale, bytes: blob.size, saved: resp.status };
+};
+</script>

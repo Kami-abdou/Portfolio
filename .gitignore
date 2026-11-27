@@ -53,3 +53,7 @@ notes/
 # Build bookkeeping
 .image-renames.json
 _proto/
+
+# build artefacts of the apps-shelf capture harness
+tools/app-capture/out/
+tools/app-capture/src/

@@ -62,8 +62,36 @@
 
   var SKIP = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
   function skip() { finish(); }
-  function listen() { SKIP.forEach(function (t) { window.addEventListener(t, skip, { passive: true, once: true }); }); }
-  function unlisten() { SKIP.forEach(function (t) { window.removeEventListener(t, skip); }); }
+
+  /* A resize ends the hook rather than trying to follow it.
+
+     Every position here is measured once, in CSS pixels, against the
+     hero as it was when the sequence started -- the cursor has to land
+     on the end of a particular word. Change the width and those
+     numbers describe a layout that no longer exists: the cursor points
+     at nothing, and because it is absolutely positioned it keeps the
+     coordinates it was given. Narrow the window from 1280 to 375
+     during the four seconds this runs and the pointer sits 600px past
+     the right edge, with the document grown to match and a horizontal
+     scrollbar to prove it. A phone turned on its side does the same
+     thing with no window to drag.
+
+     Finishing is the honest answer, and it is what every other
+     interruption here does: the finished state is the page as it would
+     be without this file. Width only -- a mobile browser fires resize
+     when its address bar collapses, and that is not a new layout. */
+  var startWidth = 0;
+  function onResize() { if (window.innerWidth !== startWidth) finish(); }
+
+  function listen() {
+    startWidth = window.innerWidth;
+    SKIP.forEach(function (t) { window.addEventListener(t, skip, { passive: true, once: true }); });
+    window.addEventListener('resize', onResize, { passive: true });
+  }
+  function unlisten() {
+    SKIP.forEach(function (t) { window.removeEventListener(t, skip); });
+    window.removeEventListener('resize', onResize);
+  }
 
   function makeCursor() {
     var el = document.createElement('div');
