@@ -1520,14 +1520,36 @@ def index_row(project, n, depth=0):
         domain=e(project_domain(project)), year=e(project_year(project)))
 
 
-def band_bar(heading, count, heading_id=None):
-    """A section title with a count sitting opposite it.
+def band_bar(heading, years, heading_id=None):
+    """A section title, with the years opposite it where there are any.
 
-    A quiet index. The page is a list of lists -- four projects, three
-    ways to work -- and until now a reader found out how many of each
-    there were by reaching the bottom of one. The numeral says it up
-    front, in the same mono the project rows count in, and it fills the
-    right end of a line that was empty from the title to the margin.
+    THERE USED TO BE A TALLY HERE -- "05" against the apps, "10"
+    against the capabilities, "03" against the ways to work, and a
+    count in front of each year span. The argument was that the page is
+    a list of lists and a reader found out how many of each there were
+    only by reaching the bottom of one.
+
+    Removed at the owner's call, and the argument does not survive the
+    question of who was asking. Nobody counts the things on a portfolio
+    before reading them, so the numeral answered in advance a question
+    nobody had put -- and it answered it in the register of an
+    inventory. "10" beside what I do turns a list of skills into a
+    quantity; "03" beside the ways to work prices a menu before anyone
+    has read it; "05" beside the apps is a number the next portfolio
+    can beat. A count is only ever reassuring when it is large, and
+    none of these will be.
+
+    The YEARS stay, because a span is not a tally. "2020-now" says how
+    long, which is the one thing a reader wants there and cannot get by
+    counting rows, and it is the only numeral on these bars that gets
+    better as the list grows rather than inviting a comparison.
+    Derived, like the count was, so it cannot go stale: year_span reads
+    the years off the entries themselves.
+
+    So the second argument is now whatever belongs opposite the title,
+    which in practice is a span of years or nothing at all. Three of
+    the five bars pass nothing, and a bar with no tail is just a
+    heading -- which is what `if years` is for.
 
     Called __bar and not __head because `.band__head` already means
     something on the case-study pages, where it is the title block of a
@@ -1535,7 +1557,7 @@ def band_bar(heading, count, heading_id=None):
     two unrelated things.
     """
     hid = ' id="%s"' % e(heading_id) if heading_id else ""
-    tail = ('<p class="band__count">%s</p>' % e(count)) if count else ""
+    tail = ('<p class="band__years">%s</p>' % e(years)) if years else ""
     return ('      <div class="band__bar">'
             '<h2 class="band__title"%s>%s</h2>%s</div>'
             % (hid, e(heading), tail))
@@ -1615,7 +1637,7 @@ def ways_block(depth=0):
       </ul>
     </section>
 """ % (band_bar(block.get("heading", "Ways to work together"),
-                "%02d" % len(items), heading_id="ways"), cards)
+                "", heading_id="ways"), cards)
 
 
 #: How far each row sits from the centre line, as a fraction of the
@@ -1777,7 +1799,7 @@ def apps_block(depth=0):
         </div>
       </div>
     </section>
-""" % (band_bar(block.get("heading", "Apps"), "%02d" % len(items), heading_id="apps"),
+""" % (band_bar(block.get("heading", "Apps"), "", heading_id="apps"),
        "\n".join(panels), e(block.get("heading", "Apps")), "\n".join(tabs))
 
 
@@ -1836,8 +1858,7 @@ def capabilities_block():
         </div>
       </div>
     </section>
-""" % (band_bar(block.get("heading", "What I do"),
-                "%02d" % sum(len(c["items"]) for c in cols),
+""" % (band_bar(block.get("heading", "What I do"), "",
                 heading_id="capabilities"),
        claim_html, column(cols[0], "a"), column(cols[1], "b"))
 
@@ -1968,9 +1989,7 @@ def build_index(projects):
         rows = "\n".join(index_row(slugs[sl], n)
                          for n, sl in enumerate(items, 1))
         bar = band_bar(sel.get("heading", "Selected work"),
-                       "%02d" % len(items)
-                       + (" \u00b7 " + work_span([slugs[sl] for sl in items])
-                          if work_span([slugs[sl] for sl in items]) else ""))
+                       work_span([slugs[sl] for sl in items]))
         out.append(f"""
     <section class="band shell band--work" id="work">
 {bar}
@@ -2085,9 +2104,7 @@ def experience_list(index):
 %s
       </ul>
     </section>
-""" % (band_bar(SITE.get("experienceHeading", "Experience"),
-                "%02d" % len(roles)
-                + (" \u00b7 " + span if span else ""),
+""" % (band_bar(SITE.get("experienceHeading", "Experience"), span,
                 heading_id="experience"),
        "\n".join(rows))
 

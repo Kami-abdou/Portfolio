@@ -5934,37 +5934,68 @@ class TestTheHookAndTheSignal(BuildCase):
                          "other than twice")
         self.assertNotIn("ways__ask", home)
 
-    def test_the_counts_on_the_bars_are_counted(self):
-        """A typed count starts lying the first time the list changes."""
+    def test_no_section_bar_tallies_its_own_list(self):
+        """The counts are gone from the bars, and this keeps them gone.
+
+        "05" against the apps, "10" against what I do, "03" against
+        the ways to work, and a count in front of each year span. The
+        reasoning for removing them is in band_bar; this is the part
+        that stops one being typed back in, which is the easiest edit
+        in the world to make and the hardest to notice.
+
+        Stated as what IS allowed rather than as a list of numerals to
+        ban: the only thing that may sit opposite a title is a span of
+        years. That catches "05", "05 \u00b7 2020-now" and a hand-typed
+        "2019-now" in one assertion, and it does not have to be
+        rewritten the next time a bar is added.
+
+        Narrow on purpose. The ordinals down the left of the work
+        index (.index__num) and on the Ways cards (.way__num) say
+        WHICH ONE, not how many, and are untouched.
+        """
+        SPAN = r"^(19|20)\d{2}(-(now|(19|20)\d{2}))?$"
+        for page in ("index.html", "about.html"):
+            html = self.html(page)
+            self.assertNotIn(
+                'class="band__count"', html,
+                "%s still carries the element the tallies lived in" % page)
+            for cls, tail in re.findall(r'<p class="band__(\w+)">([^<]*)</p>',
+                                        html):
+                with self.subTest(page=page, tail=tail):
+                    self.assertEqual(
+                        cls, "years",
+                        "a section bar on %s prints something other than a "
+                        "span of years opposite its title" % page)
+                    self.assertRegex(
+                        tail.strip(), SPAN,
+                        "the bar printing %r on %s is not a span of years -- "
+                        "if it is a count of the list below it, it is the "
+                        "tally that was removed" % (tail, page))
+
+    def test_the_years_on_a_bar_are_derived(self):
+        """A typed span starts lying the first time the list changes.
+
+        What the count used to be held to, now that the span is the
+        only numeral left: read off the projects, not written down
+        beside them.
+        """
         home = self.html("index.html")
-        # Keyed to the section, not to its position in the page. The
-        # first version indexed into the list of counts and broke the
-        # moment a third bar was added between the other two.
-        bars = dict(re.findall(
-            r'<section class="band[^"]*band--(\w+)".*?'
-            r'<p class="band__count">([^<]*)</p>', home, re.S))
-        self.assertIn("work", bars)
-        self.assertIn("ways", bars)
-        self.assertIn("cap", bars)
-        counted = {
-            "work": home.count('<li class="index__row">'),
-            "ways": home.count('<li class="way">'),
-            "cap": home.count('<li class="cap__item"'),
-        }
-        for band, n in counted.items():
-            with self.subTest(band=band):
-                self.assertTrue(
-                    bars[band].startswith("%02d" % n),
-                    "the %s bar says %r for %d items"
-                    % (band, bars[band], n))
-        # ...and the work bar's span is derived, not typed.
+        bars = {}
+        for chunk in re.split(r'(?=<section class="band)', home):
+            m = re.match(r'<section class="band[^"]*band--(\w+)"', chunk)
+            if m:
+                y = re.search(r'<p class="band__years">([^<]*)</p>', chunk)
+                bars[m.group(1)] = y.group(1) if y else None
+        self.assertIn("work", bars, "the homepage has no selected-work band")
         sys.path.insert(0, str(ROOT))
         import build
-        self.assertIn(build.work_span(
-            [p for p in build.load_projects()
-             if p["slug"] in [i["slug"] for i
-                              in build.SITE["sections"]["selected"]["items"]]]),
-            bars["work"])
+        self.assertEqual(
+            bars["work"],
+            build.work_span(
+                [p for p in build.load_projects()
+                 if p["slug"] in [i["slug"] for i
+                                  in build.SITE["sections"]["selected"]["items"]]]),
+            "the work bar's years are not the ones its projects carry")
 
 
 class TestTheOutlinedHeadline(BuildCase):
@@ -6169,8 +6200,17 @@ class TestTheTwoPagesLookLikeOneSite(BuildCase):
                               "%s is outranked by `.about h1` and will not "
                               "apply" % sel)
 
-    def test_both_pages_count_their_lists(self):
-        """Every section bar on either page is the same component."""
+    def test_both_pages_head_their_lists_the_same_way(self):
+        """Every section bar on either page is the same component.
+
+        This used to end by checking that /about's experience bar
+        counted its jobs. The tally is gone from every bar (see
+        band_bar), so what is left to hold is the structure -- a list
+        section's heading goes through band_bar rather than straight
+        into an h2 -- which is what keeps one stylesheet rule reaching
+        all of them. The span of years that survived on this one bar
+        is still checked, because it is still derived.
+        """
         for page in ("index.html", "about.html"):
             with self.subTest(page=page):
                 html = self.html(page)
@@ -6185,12 +6225,17 @@ class TestTheTwoPagesLookLikeOneSite(BuildCase):
                     "bar" % page)
                 self.assertIn('class="band__bar"', html)
         about = self.html("about.html")
-        jobs = about.count('<li class="job">')
-        counts = re.findall(r'<p class="band__count">([^<]*)</p>', about)
-        self.assertTrue(counts, "/about counts nothing")
-        self.assertTrue(counts[0].startswith("%02d" % jobs),
-                        "the experience bar says %r for %d jobs"
-                        % (counts[0], jobs))
+        sys.path.insert(0, str(ROOT))
+        import build
+        span = build.year_span(job.get("years", "")
+                               for job in build.SITE.get("experience", []))
+        self.assertIn(
+            '<h2 class="band__title" id="experience">', about,
+            "/about has no experience bar")
+        self.assertIn(
+            '<p class="band__years">%s</p>' % span, about,
+            "the experience bar does not print the span its jobs add up to "
+            "(%r)" % span)
 
     def test_both_lists_are_carried_by_their_names(self):
         """One size for the four projects and the four companies."""
@@ -6726,6 +6771,82 @@ class TestTheAppsShelf(BuildCase):
                       self.html("index.html"), re.S)
         self.assertIsNotNone(m, "the homepage has no apps shelf")
         return m.group(0)
+
+    def rule(self, selector):
+        css = self.css()
+        self.assertIn(selector, css, "%s is gone" % selector)
+        return css.split(selector, 1)[1].split("}", 1)[0]
+
+    #: Properties that move a replaced element inside its box or draw a
+    #: second edge around it. If .shot__video sets one of these for the
+    #: shots grid, .app__media has to put it back for the shelf.
+    BOXY = ("margin", "padding", "border-radius", "box-shadow", "outline",
+            "transform", "inset", "top", "left", "translate")
+
+    def test_a_clip_fills_its_frame_instead_of_being_cropped_by_it(self):
+        """The clips wear .shot__video for the watcher, not for the frame.
+
+        enhance.js finds what to play in view by `.shot__video`, so the
+        shelf borrows the class rather than growing a second watcher --
+        that reuse is the point of the whole section. But the class is
+        also the SHOTS-GRID FRAME: a 12px margin, a 12px spread ring in
+        the tint, an 8px radius. Inside `.app__frame` those draw a
+        second frame within the first, and the ring is the same colour
+        as the frame's background, so nobody ever saw one.
+
+        The margin was not cosmetic. `.app__frame` is a grid with
+        `aspect-ratio: 16/9`, so its row sized itself to the clip's
+        MARGIN box -- the 16/9 height plus 24px -- and `height: 100%`
+        then resolved against that row. Two crops stacked up: the media
+        box was no longer 16/9, so `object-fit: cover` threw away the
+        SIDES of the source to fill it, and then `overflow: hidden` cut
+        the BOTTOM. Vellum lost its left nav, the right of its headline
+        and its bottom row of cards.
+
+        24px never scaled, so it ate a bigger share of a smaller frame:
+        11.5% of the height at 375px, 6.2% at 668, 3.7% at 1100. It
+        read as a phone bug and was never one. The single `<img>` app
+        was fine throughout, because an img gets `.app__media` alone --
+        which is why four of the five were wrong and the one on screen
+        by default was not.
+
+        Written as a comparison rather than as five assertions on
+        `.app__media`, because the way this comes back is someone
+        adding a sixth property to `.shot__video` for the shots grid
+        and never opening the homepage.
+        """
+        shot, app = self.rule(".shot__video {"), self.rule(".app__media {")
+        for prop in self.BOXY:
+            if not re.search(r"(^|[;{\s])%s:" % prop, shot):
+                continue
+            with self.subTest(prop=prop):
+                self.assertRegex(
+                    app, r"(^|[;{\s])%s:" % prop,
+                    ".shot__video sets %s for the shots grid and .app__media "
+                    "does not put it back, so it applies inside .app__frame "
+                    "too" % prop)
+        # Both are one class deep, so the reset only wins by coming
+        # later. This is the ordering the whole rule depends on.
+        css = self.css()
+        self.assertLess(
+            css.index(".shot__video {"), css.index(".app__media {"),
+            "equal specificity, so .app__media only overrides .shot__video "
+            "while it comes after it in the file")
+        # Out of flow, which is what stops the grid row sizing itself
+        # to a margin box, and what makes `height: 100%` resolve
+        # against something definite.
+        for prop in ("position: absolute", "inset: 0"):
+            self.assertIn(prop, app,
+                          "the clip is back in flow, so the frame's row is "
+                          "sized by the clip rather than by its aspect ratio")
+        # ...and the frame it resolves against is the positioned,
+        # clipping, 16/9 ancestor all of that assumes.
+        frame = self.rule(".app__frame {")
+        for prop in ("position: relative", "overflow: hidden",
+                     "aspect-ratio: 16 / 9"):
+            self.assertIn(prop, frame,
+                          "the frame no longer %s, which the clip's own "
+                          "rule depends on" % prop)
 
     def test_it_reuses_the_viewer_rather_than_shipping_a_second_one(self):
         """The case studies' tabs already do exactly this.

@@ -3992,7 +3992,12 @@ html { scroll-snap-type: y proximity; }
   margin: 0 0 var(--space-6);
 }
 .band__bar .band__title { margin: 0; }
-.band__count {
+/* Years, not a count. The tally that used to live here is gone (see
+   band_bar in build.py); what is left on two of the five bars is a
+   derived span like "2020-now". Named for what it holds rather than
+   kept as .band__count, because a class called count holding a date
+   range is a note to mislead the next reader with. */
+.band__years {
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
@@ -5028,11 +5033,54 @@ html { scroll-snap-type: y proximity; }
   border: 1px solid var(--color-border);
   background: var(--color-bg-alt);
 }
+/* Absolutely positioned, which is the whole fix for a clip that was
+   cropped on three sides at every width.
+
+   The clips carry `.shot__video` because that is the class the
+   play-in-view watcher looks for, and reusing it is the point -- but
+   the class is also the SHOTS-GRID FRAME: a 12px margin, a 12px
+   spread ring in the tint, and an 8px radius. In a shots grid those
+   draw the frame. In here the frame is `.app__frame`, so they are
+   drawing a second one inside the first, and the ring is the same
+   colour as the frame's background, so nobody ever saw it.
+
+   What it cost, measured: the frame is `display: grid` with
+   `aspect-ratio: 16/9`, so the row sizes itself to the clip's own
+   margin box -- the 16/9 height PLUS 24px of margin. At 375px that
+   made the media box 325x206.8 inside a 327x183.9 frame. Two crops,
+   one on top of the other: `object-fit: cover` first threw away 5.8%
+   of each SIDE of the source to fill a box that was no longer 16/9,
+   and then `overflow: hidden` cut 23.9px off the BOTTOM. Vellum lost
+   its left nav, the right of its headline and its bottom row of
+   cards.
+
+   The 24px never scaled, so it was a constant chewing a bigger share
+   of a smaller frame: 11.5% of the height at 375px, 6.2% at 668,
+   3.7% at 1100. That is why this reads as a phone bug and is not
+   one.
+
+   Taking the clip out of flow settles all of it. Its box is the
+   frame's padding box by construction, there is no grid row left to
+   size itself wrongly, `height: 100%` has a definite thing to
+   resolve against instead of a cyclic one, and the frame's height
+   comes from its own `aspect-ratio` alone -- which is what "the
+   frame holds its shape whatever is in it" was supposed to mean.
+   `.app__frame` is already `position: relative`, so it is also the
+   clipping ancestor: the rounded corners still cut the video.
+
+   The three resets are not belt-and-braces. `margin` is the bug;
+   `box-shadow` and `border-radius` would otherwise draw that inner
+   frame's edge over the real one now that the clip reaches it. */
 .app__media {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 /* The empty state is a state, not a gap. It says which of the two
    things is missing so the folder it belongs in is obvious. */
