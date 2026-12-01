@@ -385,26 +385,31 @@ class TestContentColumnAlignment(BuildCase):
 class TestCV(BuildCase):
     """The CV has to be a real text document, not a picture of one.
 
-    The previous CV was a Figma export using Type3 fonts. Type3 glyphs are
-    drawn procedures rather than characters, and its encoding was wrong on
-    top of that: decoded with the file's own ToUnicode tables the body text
-    came out as pure noise. Recruiters copy-paste from CVs and most
-    applications pass through an ATS, so a CV nothing can read is a CV that
-    silently fails before a human sees it. It was also 742KB.
+    Recruiters copy-paste from CVs and most applications pass through an
+    ATS, so a CV nothing can read is a CV that fails silently, before a
+    human ever sees it. Two documents have now failed that in different
+    ways and both were caught here.
 
-    The replacement is a single A4 page with subset TrueType fonts and one
-    ToUnicode table per font; its body text decodes cleanly. 55KB.
+    The first was a Figma export at 742KB using Type3 fonts -- glyphs
+    drawn as procedures rather than characters -- with an encoding wrong
+    on top of that: decoded with the file's own ToUnicode tables, its
+    body text came out as pure noise. A later Figma export extracted
+    cleanly and was allowed, at the owner's call, with the argument
+    recorded below.
 
-    One known wart in the current document, left as a note rather than a
-    test because it is cosmetic to a human and marginal to a parser: the
-    list bullets are drawn in non-embedded Helvetica, which carries no
-    ToUnicode table, so each bullet extracts as U+007F rather than a real
-    bullet character. Every other glyph -- including the accents in
-    "Ingenierie" and "Multimedia" and the middot separators -- maps
-    correctly.
+    The current document, of 2026-12-01, is neither: two A4 pages, no
+    Type3 at all, 37KB. It is the first one that reads back perfectly --
+    no control characters, so not even the stray U+007F the old bullets
+    extracted as.
 
-    These tests pin the two properties worth keeping, not the wording: the
-    document must stay machine-readable, and the link must stay versioned.
+    It is also the document that exposed the hole. Every assertion worth
+    having lived behind `if b"/Type3" not in raw: return`, so a CV built
+    any other way skipped the lot and the suite said OK. The probes now
+    run first, on whatever is in site.json, and Type3 is argued after.
+
+    These tests pin the properties, not the wording: the document stays
+    machine-readable, the words a recruiter searches for stay in it, and
+    the link stays versioned.
     """
 
     def cv_path(self):
@@ -438,9 +443,18 @@ class TestCV(BuildCase):
 
     #: Words that have to survive extraction. Not a style check -- these
     #: are what an ATS matches on and what a recruiter copies out.
+    #:
+    #: "Ingenierie" came out because the CV of 2026-12-01 dropped the
+    #: T+ freelance role, and "SteerAI" opened up to "Steer AI" because
+    #: that is how the company spells its own name: steeraiautos.com
+    #: carries "Steer AI" as og:site_name and in its title, and uses
+    #: the closed-up form nowhere. The employer line "T-ledger" and the
+    #: two current titles went in, because a recruiter searching a CV
+    #: pile searches for exactly those strings.
     CV_PROBES = ("Abdou Yaackoubi", "abdouyaackoubi@gmail.com", "InstaDeep",
-                 "BioNTech", "SteerAI", "Konnect", "Groupado",
-                 "Carthage Art Academy", "Ingenierie".replace("e", "\u00e9", 1))
+                 "BioNTech", "Steer AI", "Konnect", "T-ledger", "Groupado",
+                 "Senior Product Designer", "Product Designer Lead",
+                 "Carthage Art Academy")
 
     def cv_text(self):
         """The document as a parser gets it, whitespace flattened.
@@ -455,8 +469,8 @@ class TestCV(BuildCase):
         return re.sub(r"\s+", " ",
                       "".join((p.extract_text() or "") for p in pages))
 
-    def test_type3_glyphs_are_only_allowed_if_they_still_read(self):
-        """Narrowed a second time, at the owner's call, and told why.
+    def test_the_cv_reads_back_as_the_words_it_shows(self):
+        """The probes always; the Type3 argument only when it applies.
 
         Type3 draws each glyph as a procedure rather than a character.
         Without a ToUnicode table that is a picture of words, which is
@@ -481,10 +495,27 @@ class TestCV(BuildCase):
         matches on has to still be in there.
         """
         raw = self.cv_path().read_bytes()
-        if b"/Type3" not in raw:
-            return  # nothing to argue about
         import unicodedata
         text = self.cv_text()
+        # EVERYTHING here used to sit behind the Type3 gate below,
+        # the probes included -- so the day the CV stopped being a
+        # Figma export, the keyword check stopped running and the test
+        # went green without reading a word of the new document. A
+        # test that passes because it skipped itself is worse than no
+        # test, because it also reports OK. The probes are the point;
+        # Type3 is one way of failing them, and it goes last.
+        missing = [w for w in self.CV_PROBES if w not in text]
+        self.assertEqual(
+            missing, [],
+            "these do not survive extraction, so an ATS cannot match "
+            "them: %s" % missing)
+        junk = sorted({hex(ord(c)) for c in text
+                       if unicodedata.category(c) in ("Cc", "Co", "Cs")})
+        self.assertEqual(
+            junk, [], "the CV extracts control characters (%s), so a "
+            "parser is getting something other than its words" % junk)
+        if b"/Type3" not in raw:
+            return  # the rest is the Type3 argument, and there is none
         self.assertGreater(
             self.unicode_mappings(), 50,
             "the CV uses Type3 glyphs and carries too few glyph-to-unicode "
@@ -497,12 +528,6 @@ class TestCV(BuildCase):
             "the CV's Type3 glyphs do not all map back to characters; "
             "extraction yields %s, which is the failure the ban exists "
             "for" % bad)
-        missing = [w for w in self.CV_PROBES if w not in text]
-        self.assertEqual(
-            missing, [],
-            "these do not survive extraction, so an ATS cannot match "
-            "them: %s" % missing)
-
 
     def test_its_text_can_be_mapped_back_to_characters(self):
         """Embedded fonts are useless without a ToUnicode table."""
