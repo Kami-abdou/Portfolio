@@ -5575,22 +5575,116 @@ class TestTheHookAndTheSignal(BuildCase):
         script = self.head_script()
         for needle in ('prefers-reduced-motion: reduce',
                        'location.hash',
-                       'sessionStorage.getItem("hook-seen")',
-                       'sessionStorage.setItem("hook-seen", "1")',
                        'classList.add("hook-on")'):
             self.assertIn(needle, script,
                           "the before-paint script does not check %r" % needle)
-        # Every condition is a bail-out, so the class can only be reached
-        # after all three. If the add moved above any of them it would
-        # fire for a reduced-motion reader on a deep link.
-        self.assertLess(script.index('sessionStorage.getItem'),
-                        script.index('classList.add("hook-on")'),
-                        "the hook is switched on before it has checked "
-                        "whether this session has already seen it")
+        # Both conditions are bail-outs, so the class can only be
+        # reached after both. If the add moved above either one it
+        # would fire for a reduced-motion reader, or on a deep link.
+        for guard in ("prefers-reduced-motion: reduce", "location.hash"):
+            self.assertLess(
+                script.index(guard), script.index('classList.add("hook-on")'),
+                "the hook is switched on before it has checked %s" % guard)
         home = self.html("index.html")
         self.assertEqual(home.count("<script>"), 1,
                          "a second inline head script: both decisions "
                          "belong in the one that already blocks paint")
+
+    def test_the_hook_plays_on_every_load_not_once_a_session(self):
+        """It used to bail after the first load in a tab, and that is
+        the one thing the owner noticed about it.
+
+        A "hook-seen" key went into sessionStorage on the first visit
+        and every later load in the same tab got the static headline.
+        The reasoning was sound -- an intro is for arriving, and 4.3
+        seconds in front of a page someone has already read is a toll.
+        But the hero IS this site's argument, designed and then built,
+        and a claim that performs itself once is one most visitors
+        never see perform. Anyone refreshing to look at their own
+        site, or showing it to somebody, got the basic version every
+        time after the first.
+
+        What makes it affordable is that the hook already yields: a
+        wheel, a touch, a key or a click ends it instantly, and the
+        finished state is the page as it would be without the file.
+
+        Checked as "reads no storage at all" rather than as "does not
+        say hook-seen", because the way this comes back is a different
+        key or localStorage, and either one restores the behaviour
+        this test exists to prevent.
+        """
+        # The hook HALF of the script, as code. The theme half above it
+        # reads localStorage legitimately -- a remembered theme is
+        # supposed to survive a reload -- and the comments discuss the
+        # key that was removed, so neither can be in what is searched.
+        code = re.sub(r"/\*.*?\*/", "", self.head_script(), flags=re.S)
+        at = code.index('"hook-on"')
+        half = code[code.rfind("(function", 0, at):]
+        self.assertIn("matchMedia", half, "the hook half was not located")
+        for api in ("sessionStorage", "localStorage", "indexedDB",
+                    "document.cookie"):
+            self.assertNotIn(
+                api, half,
+                "the hook is gated on %s, so it is remembered between loads "
+                "and will not play again on a refresh" % api)
+        script = self.head_script()
+        # ...and the guards that SHOULD stop it are still the two that
+        # describe this load rather than a previous one.
+        self.assertIn("prefers-reduced-motion: reduce", script)
+        self.assertIn("location.hash", script)
+        # hook.js carries the third, for a page restored mid-scroll.
+        self.assertIn("if (window.scrollY > 8) { finish(); return; }",
+                      self.js("hook.js"),
+                      "nothing stops the hook performing to a reader who "
+                      "was restored halfway down the page")
+
+    def test_a_scroll_that_leaves_the_hero_ends_the_hook(self):
+        """start()'s own mid-page guard cannot work on its own.
+
+        hook.js refuses to run when the page is restored part-way down
+        -- "the hero is not on screen, so there is nobody to perform
+        for" -- by reading window.scrollY in start(). The browser
+        restores the scroll position AFTER the script runs, so on a
+        reload of a scrolled page that reads 0, the guard passes, and
+        the hook performs in full to a hero far above the fold.
+        Measured before the fix: hook-on still set at 2500ms with the
+        page at scrollY 2000, and scrolling back up inside the 4.35s
+        met the outlined headline and a stray cursor.
+
+        That was survivable while the hook ran once a session, because
+        the one load it ran on was rarely a scrolled one. It runs on
+        every load now, so it was every reload.
+
+        Three chances to notice, and the test wants all three: the
+        check in start(), the same check at the moment of playing
+        (fonts.ready can settle either side of the restoration), and a
+        scroll listener, which is the only one that can catch a
+        restoration that lands later still.
+        """
+        src = self.js("hook.js")
+        self.assertIn("if (window.scrollY > 8) { finish(); return; }", src,
+                      "start() no longer refuses a page restored mid-way")
+        self.assertIn("function onScroll() { if (window.scrollY > 8) finish(); }",
+                      src,
+                      "nothing re-asks where the page is once the browser "
+                      "has restored the scroll position")
+        for wiring in ("window.addEventListener('scroll', onScroll",
+                       "window.removeEventListener('scroll', onScroll)"):
+            self.assertIn(wiring, src,
+                          "the scroll guard is not %s"
+                          % ("attached" if "add" in wiring else "cleaned up"))
+        # A threshold, not any scroll at all: a mobile address bar
+        # collapsing fires one and is not a new position. Same reason
+        # onResize compares widths rather than firing on every resize.
+        self.assertNotIn("function onScroll() { finish(); }", src,
+                         "any scroll at all ends the hook, which a mobile "
+                         "address bar does on its own")
+        # ...and the second chance, inside the play path.
+        i = src.index("var go = function ()")
+        self.assertIn("window.scrollY > 8", src[i:src.index("};", i)],
+                      "the play path does not re-check the scroll position, "
+                      "so a restoration landing after start() but before "
+                      "fonts.ready is missed")
 
     def test_a_hook_that_never_loads_undoes_itself(self):
         """The head script can switch the hook on and hook.js can fail.
@@ -5763,9 +5857,10 @@ class TestTheHookAndTheSignal(BuildCase):
         """Its finished state has to be the page without it.
 
         Anything left behind -- the cursor node, a class, an inline
-        style on a line -- is a difference between a first visit and a
-        second one, which is a bug nobody sees because it only happens
-        once per session.
+        style on a line -- is a difference between the page before the
+        hook and the page after it. That mattered less when the hook
+        ran once a session; now that it runs on every load, a visitor
+        who refreshes twice sees any such residue accumulate.
         """
         src = self.js("hook.js")
         for needle in ("cursor.remove()",

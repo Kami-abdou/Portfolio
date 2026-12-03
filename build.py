@@ -923,10 +923,33 @@ HOOK_SCRIPT = """
        a bug rather than as an intro. hook.js never makes this decision;
        it only looks for the class.
 
-       Once per session, never for a reader who has asked for less motion,
-       and never on a deep link, where the hero is not on screen to be
-       performed at. Any of those, or storage being unavailable, and the
-       page is simply the page.
+       EVERY LOAD, not once per session. It used to set a "hook-seen"
+       key in sessionStorage and bail on every later load in the same
+       tab, on the reasoning that an intro is for arriving and nobody
+       wants a 4.3-second performance between them and a page they
+       have already seen.
+
+       The owner's call, and the reason is better than the rule it
+       replaces: without it the second visit is a static headline, and
+       a static headline is the most ordinary thing on the internet.
+       The hero IS the argument this site makes -- designed, then
+       built -- and a claim that only performs itself once is a claim
+       most people never see perform at all. Anyone refreshing to look
+       at their own site, or showing it to someone, got the basic
+       version every time after the first.
+
+       What makes that affordable is that the hook was already built
+       to be interrupted: a wheel, a touch, a key or a click ends it
+       instantly and jumps to the finished state (see hook.js), and
+       the finished state is the page exactly as it would be without
+       the file. So the cost to someone who does not want it is one
+       gesture they were making anyway.
+
+       The other two guards stay, and they are the ones that matter.
+       Never for a reader who has asked for less motion. Never on a
+       deep link, where the hero is not on screen to be performed at
+       -- and hook.js adds the matching check for a page restored
+       mid-scroll.
 
        ONE inline script, not two. A second one in the head is another
        parse-and-execute before the first paint, for eleven lines that
@@ -937,8 +960,6 @@ HOOK_SCRIPT = """
       try {
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         if (location.hash && location.hash !== "#main") return;
-        if (sessionStorage.getItem("hook-seen")) return;
-        sessionStorage.setItem("hook-seen", "1");
       } catch (e) { return; }
       r.classList.add("hook-on");
       /* Failsafe for a hook.js that never loads: without it a failed

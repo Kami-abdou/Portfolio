@@ -83,14 +83,42 @@
   var startWidth = 0;
   function onResize() { if (window.innerWidth !== startWidth) finish(); }
 
+  /* A scroll that leaves the hero ends it too, and the reason is not
+     the obvious one.
+
+     start() already refuses to run when the page is restored mid-way
+     down -- "the hero is not on screen, so there is nobody to perform
+     for". That check could not work. The browser restores the scroll
+     position AFTER this script runs, so on a reload of a scrolled page
+     scrollY reads 0, the guard passes, and the hook performs in full
+     to a hero two thousand pixels above the fold. Measured: hook-on
+     stayed set for the whole 4.35s and anyone who scrolled back up
+     inside it met the outlined headline and a cursor, with no idea
+     why.
+
+     That was survivable while the hook ran once a session, because the
+     one load it ran on was almost never a scrolled one. It runs on
+     every load now, so it is every reload.
+
+     The restoration fires a scroll event, and that is the first moment
+     the real position is knowable. Threshold rather than any scroll at
+     all, for the same reason onResize compares widths: a mobile
+     address bar collapsing fires one of these and is not a new
+     position. This also covers the ways of scrolling that the SKIP
+     list misses -- a keyboard, a scrollbar drag, a jump to an
+     anchor. */
+  function onScroll() { if (window.scrollY > 8) finish(); }
+
   function listen() {
     startWidth = window.innerWidth;
     SKIP.forEach(function (t) { window.addEventListener(t, skip, { passive: true, once: true }); });
     window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
   }
   function unlisten() {
     SKIP.forEach(function (t) { window.removeEventListener(t, skip); });
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('scroll', onScroll);
   }
 
   function makeCursor() {
@@ -216,7 +244,15 @@
     listen();
     /* Wait for the display face, but not for long: outlines in the
        fallback face are better than a page that waits. */
-    var go = function () { if (running && !cursor) play(); };
+    var go = function () {
+      if (!running || cursor) return;
+      /* Asked again here, not only above: fonts.ready can settle
+         before or after the scroll restoration depending on whether
+         the faces are cached, so this is the second of two chances to
+         notice, and onScroll is the third. */
+      if (window.scrollY > 8) { finish(); return; }
+      play();
+    };
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(go);
       later(go, 700);
