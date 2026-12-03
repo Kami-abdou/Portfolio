@@ -2162,8 +2162,35 @@ def build_about(index):
     companies" line, a note under every job, three grouped tool lists and
     a numbered values section with its own introduction.
 
-    The portrait went with them. It is the same photograph the homepage
-    hero now opens with, one click away, and this page is a page of words.
+    THE PORTRAIT CAME BACK, and the round trip is worth writing down
+    because the two halves of it were each reasonable and together they
+    deleted the man from his own site.
+
+    It went out of here on the argument that it was "the same
+    photograph the homepage hero now opens with, one click away, and
+    this page is a page of words". Later the desktop hero dropped it
+    too -- at 76px beside a 136px headline it was a thumbnail
+    competing with the loudest thing on the page, and the first screen
+    was 148px over budget -- on the argument that "it is still the
+    first thing on /about".
+
+    Each rule cited the other. Neither was wrong on its own day. The
+    net was that above 1100px, which is every laptop a recruiter opens
+    this on, there was no photograph of him anywhere on the site: this
+    page's only <img> was a Figma logo, and the hero's figure was
+    display:none. The share card still had a face, so links looked
+    right and nobody saw it.
+
+    So it comes back HERE rather than to the desktop hero, because
+    this is the page someone opens to find out who they would be
+    working with, and because the hero's two measured objections --
+    the thumbnail next to the headline, the fold budget -- are real
+    and are not reopened by putting it on a different page.
+
+    test_the_face_is_on_the_site_at_every_width is what stops the
+    round trip happening a third time: it reads the hiding rules out
+    of the stylesheet and fails if there is any width where every
+    portrait on the site is switched off at once.
     """
     out = [head("About - %s" % SITE["name"],
                 page_description("about"),
@@ -2173,6 +2200,20 @@ def build_about(index):
                 og_type="profile",
                 image_alt="%s - %s, %s" % (SITE["name"], SITE["title"],
                                            SITE.get("location", "")))]
+    # The same file the homepage hero uses, not a second crop of the
+    # same face: framing lives in the image (cropped square on the way
+    # in, see site/_src), so both pages get it right for free, and a
+    # reader who arrives from the homepage has it cached.
+    face = SITE.get("heroImage") or SITE.get("profileImage")
+    portrait_html = ""
+    if usable(face) and (ROOT / face).is_file():
+        fsize = png_size(ROOT / face)
+        fdims = ' width="%d" height="%d"' % fsize if fsize else ""
+        portrait_html = (
+            '\n        <figure class="about__portrait">'
+            '<img src="%s%s" alt="Portrait of %s"%s decoding="async">'
+            '</figure>' % (e(face), asset_v(face), e(SITE["name"]), fdims))
+
     intro = SITE.get("aboutIntro") or {}
     heading = intro.get("heading") or "About"
     # No <br> between the lines: .mask and .mask__in are both display:block,
@@ -2226,7 +2267,7 @@ def build_about(index):
     # structure, same hairline, same two columns.
     out.append(f"""
     <div class="shell about">
-      <section class="about__lead">
+      <section class="about__lead">{portrait_html}
         <h1 class="about__statement">{intro_heading}</h1>
         <div class="about__foot">
           <div class="about__intro prose">

@@ -6225,6 +6225,150 @@ class TestTheTwoPagesLookLikeOneSite(BuildCase):
                               "%s is outranked by `.about h1` and will not "
                               "apply" % sel)
 
+    #: Either side of every breakpoint that touches a portrait, plus
+    #: the usual device widths and one past the layout's cap.
+    FACE_WIDTHS = (320, 360, 375, 390, 414, 430, 480, 560, 640, 768,
+                   820, 899, 900, 1024, 1099, 1100, 1280, 1440, 1600,
+                   1920, 2560)
+
+    @staticmethod
+    def _balanced_end(css, open_idx):
+        d = 0
+        for k in range(open_idx, len(css)):
+            if css[k] == "{":
+                d += 1
+            elif css[k] == "}":
+                d -= 1
+                if d == 0:
+                    return k
+        return len(css) - 1
+
+    def _hidden_under(self, css, cls):
+        """Every @media condition that display:none's `cls`.
+
+        None in the result means a rule outside any media query, so
+        hidden at every width. Walks the sheet rather than regexing it
+        because the answer depends on WHICH query a rule sits in, and
+        a flat search cannot tell.
+        """
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        out, stack, i = [], [], 0
+        want = re.compile(r"\.%s(?![\w-])" % re.escape(cls))
+        while i < len(css):
+            ch = css[i]
+            if ch == "@":
+                j = css.find("{", i)
+                semi = css.find(";", i)
+                if j < 0 or (0 <= semi < j):          # @import, @charset
+                    i = (semi + 1) if semi >= 0 else len(css)
+                    continue
+                if css.startswith("@media", i):
+                    stack.append(css[i + 6:j].strip())
+                    i = j + 1
+                else:                                  # @keyframes, @font-face
+                    i = self._balanced_end(css, j) + 1
+                continue
+            if ch == "{":
+                start = max(css.rfind("}", 0, i), css.rfind("{", 0, i)) + 1
+                sel = css[start:i]
+                end = css.find("}", i)
+                if end < 0:
+                    break
+                body = css[i + 1:end]
+                if (re.search(r"(?:^|[;{\s])display\s*:\s*none", body)
+                        and want.search(sel)):
+                    out.append(" and ".join(stack) if stack else None)
+                i = end + 1
+                continue
+            if ch == "}":
+                if stack:
+                    stack.pop()
+                i += 1
+                continue
+            i += 1
+        return out
+
+    @staticmethod
+    def _applies_at(cond, width):
+        """Does this media condition hide things for a visitor at `width`?
+
+        Width features only. A condition carrying anything else --
+        print, hover, prefers-reduced-motion, forced-colors -- is read
+        as NOT applying, because none of those describe an ordinary
+        visitor on a screen of that size. That is the one thing this
+        check cannot see, and it is written down rather than assumed.
+        """
+        if cond is None:
+            return True
+        if re.search(r"print|hover|pointer|prefers-|forced-colors|orientation",
+                     cond):
+            return False
+        ok = False
+        for feat, px in re.findall(r"\((min|max)-width:\s*([\d.]+)px\)", cond):
+            ok = True
+            if feat == "min" and width < float(px):
+                return False
+            if feat == "max" and width > float(px):
+                return False
+        return ok
+
+    def test_the_face_is_on_the_site_at_every_width(self):
+        """A visitor has to be able to see whose portfolio this is.
+
+        This did not hold, and nothing noticed for months. /about
+        dropped the portrait because the homepage hero had it; the
+        desktop hero then dropped it because /about had it. Each
+        decision cited the other and each was sound on its own day.
+        Above 1100px -- every laptop a recruiter opens this on -- the
+        result was a portfolio with no photograph of its owner on any
+        page: /about's only <img> was a Figma logo and the hero's
+        figure computed display:none. The share card still carried a
+        face, so a shared link looked right and the gap stayed
+        invisible.
+
+        Neither half could have caught that alone, which is why this
+        is a whole-site test rather than a rule about one page: it
+        reads every portrait off the built HTML, reads the hiding
+        rules for each out of the stylesheet, and fails on any width
+        where they are all switched off at once.
+        """
+        faces = {self.site.get(k) for k in ("heroImage", "profileImage")}
+        faces = {f for f in faces if f}
+        self.assertTrue(faces, "site.json declares no photograph at all")
+
+        pages = ["index.html", "about.html", "work.html", "404.html"] + [
+            "projects/%s" % f.name for f in sorted((ROOT / "projects").glob("*.html"))]
+        wrappers = {}
+        for page in pages:
+            html = self.html(page)
+            for m in re.finditer(
+                    r"<(?:figure|div|span)([^>]*)>\s*<img[^>]+src=\"([^\"?]+)",
+                    html):
+                if m.group(2) not in faces:
+                    continue
+                cm = re.search(r'class="([^"]+)"', m.group(1))
+                if cm:
+                    wrappers.setdefault(cm.group(1).split()[0], []).append(page)
+        self.assertTrue(
+            wrappers,
+            "no page renders %s as a visible <img> -- the only pictures of "
+            "the owner left are <meta> tags, which nobody looking at the "
+            "site can see" % " or ".join(sorted(faces)))
+
+        css = self.css()
+        hides = {cls: self._hidden_under(css, cls) for cls in wrappers}
+        for width in self.FACE_WIDTHS:
+            visible = [cls for cls, conds in hides.items()
+                       if not any(self._applies_at(c, width) for c in conds)]
+            with self.subTest(width=width):
+                self.assertTrue(
+                    visible,
+                    "at %dpx every portrait on the site is display:none "
+                    "(%s), so there is no photograph of the owner on any "
+                    "page at that width"
+                    % (width, ", ".join("%s via %s" % (c, hides[c])
+                                        for c in sorted(hides))))
+
     def test_both_pages_head_their_lists_the_same_way(self):
         """Every section bar on either page is the same component.
 
